@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import express from 'express';
 import request from 'supertest';
@@ -30,7 +31,7 @@ describe('authentication and evaluation actors', () => {
   it('logs in an account and returns its role and actor ID', async () => {
     const user = await prisma.user.create({
       data: {
-        email: 'p12-login@example.invalid',
+        email: `p12-login-${randomUUID()}@example.invalid`,
         role: 'CUSTOMER',
         passwordHash: await hashPassword('correct-demo-password'),
       },

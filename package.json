@@ -12,7 +12,8 @@
     "test": "vitest run",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
-    "db:seed": "node scripts/seed-demo.js"
+    "db:seed": "node scripts/seed-demo.js",
+    "payment:mock": "node scripts/mock-payment.js"
   },
   "dependencies": {
     "@prisma/client": "6.19.3",

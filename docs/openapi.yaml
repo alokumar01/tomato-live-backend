@@ -130,6 +130,40 @@ paths:
         '403': { description: Caller is not allowed to apply this transition }
         '404': { description: Order was not found }
         '409': { description: Illegal transition, unpaid order or concurrent state change }
+  /api/payments/webhook:
+    post:
+      summary: Verify and process a mock payment success event
+      description: HMAC-SHA256 uses the exact raw request bytes and a 300 second timestamp tolerance. Same-payload duplicate IDs are acknowledged; conflicting ID reuse returns 409.
+      parameters:
+        - in: header
+          name: X-Signature
+          required: true
+          schema: { type: string, pattern: '^t=[0-9]+,v1=[a-fA-F0-9]{64}$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, type, data]
+              properties:
+                id: { type: string, minLength: 1, maxLength: 200 }
+                type: { type: string, enum: [payment.succeeded] }
+                data:
+                  type: object
+                  additionalProperties: false
+                  required: [order_id, amount]
+                  properties:
+                    order_id: { type: string, format: uuid }
+                    amount: { type: number, minimum: 0.01, maximum: 99999999.99, multipleOf: 0.01 }
+      responses:
+        '200': { description: Event processed or identical duplicate acknowledged }
+        '400': { description: Invalid signed JSON payload }
+        '401': { description: Missing, malformed, stale or invalid signature }
+        '404': { description: Order was not found }
+        '409': { description: Amount mismatch, conflicting event ID or cancelled order }
+        '413': { description: Request body exceeds 16 KiB }
 components:
   securitySchemes:
     bearerAuth:

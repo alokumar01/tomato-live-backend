@@ -30,6 +30,12 @@ Order status updates use `updateMany` with the expected current status in the `W
 
 Cancellation is allowed to the owning customer, responsible restaurant or admin while status is PLACED, ACCEPTED or READY. It is not a refund. Later dispatch must cancel pending offers and release capacity when applicable.
 
+## Implemented P4 payment webhook
+
+Express mounts a 16 KiB `express.raw` parser on `/api/payments/webhook` before the general JSON parser. The controller verifies `X-Signature: t=<unix seconds>,v1=<hex>` over the exact `t + '.' + raw bytes`, rejects timestamps outside 300 seconds, and only then parses and validates the event. No JWT is used on this provider callback.
+
+`PaymentEvent.providerEventId` is unique. In one Prisma transaction, the service records the event and conditionally changes a non-cancelled PENDING order to SUCCEEDED. A matching duplicate is acknowledged with 200; conflicting reuse returns 409. A separate new event for an already-paid order is recorded with `already_paid: true` but does not update the order again. Restaurant acceptance remains a separate order request. Cancelled orders return 409 and the event is not stored; the mock has no refund or reconciliation operation, so such a captured payment needs manual resolution.
+
 ## Later design proposals
 
-Dispatch, payments, Redis rider locations, SSE and AI remain future phases. Dispatch must run in a worker, not in an HTTP request. PostgreSQL owns orders, payments, offers, assignment and capacity. Redis will hold latest rider location and heartbeat. Any DB-to-queue gap needs durable reconciliation before final submission. These remain design requirements for later phases, not current behavior.
+Dispatch, Redis rider locations, SSE and AI remain future phases. Dispatch must run in a worker, not in an HTTP request. PostgreSQL owns orders, payments, offers, assignment and capacity. Redis will hold latest rider location and heartbeat. Any DB-to-queue gap needs durable reconciliation before final submission. These remain design requirements for later phases, not current behavior.

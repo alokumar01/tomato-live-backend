@@ -5,10 +5,12 @@ import { createAuthRouter } from './routes/auth.js';
 import { createEvalRouter } from './routes/eval.js';
 import { logger } from './logger.js';
 import { createOrderRouter } from './modules/orders/order.routes.js';
+import { createPaymentRouter } from './modules/payments/payment.routes.js';
 
 export function createApp(dependencies, options = {}) {
   const app = express();
-  app.use(express.json());
+  app.use('/api/payments/webhook', express.raw({ type: 'application/json', limit: '16kb' }));
+  app.use(express.json({ limit: '100kb' }));
 
   app.get('/health', async (_request, response) => {
     const checks = await Promise.allSettled([
@@ -28,6 +30,7 @@ export function createApp(dependencies, options = {}) {
   app.use('/api/auth', createAuthRouter(dependencies.prisma));
   app.use('/api/eval', createEvalRouter(dependencies.prisma, options.enableEvalEndpoints ?? env.ENABLE_EVAL_ENDPOINTS));
   app.use('/api/orders', createOrderRouter(dependencies.prisma));
+  app.use('/api/payments', createPaymentRouter(dependencies.prisma));
   app.use((_request, _response, next) => next(new HttpError(404, 'NOT_FOUND', 'Not found')));
   app.use((error, request, response, next) => {
     if (!(error?.status >= 400 && error?.status < 500)) {

@@ -24,3 +24,10 @@ For each Codex session record date, phase, task/prompt summary, generated or cha
 - AI-generated/changed: order Prisma model and two migrations; `src/modules/orders/`; order integration tests; OpenAPI, architecture, README, plan, progress and this log; local `aalok/orders.md` and edits to private database/API/index notes; `.gitignore` and AGENTS privacy instruction.
 - Verification: migrations deployed to local PostgreSQL without reset; Prisma client generated; full Vitest suite passed (24 tests); test assertions checked persisted rows for idempotency and concurrent transition outcomes. Learning files remain untracked and ignored.
 - Human verification: pending.
+
+## 2026-12-24 — P4
+
+- Task: implement the mock payment webhook, signature and timestamp checks, event persistence, transactional payment update, mock sender, tests and docs.
+- AI-generated/changed: PaymentEvent schema/migration; raw-body middleware and payment module; `scripts/mock-payment.js`; webhook tests; `.env.example`, validated config, API spec, architecture, README, plan, progress and private payment notes.
+- Verification: additive `payment_events` migration applied, Prisma client generated, and migration status is clean. `pnpm test` passed all 36 tests. JavaScript syntax, OpenAPI YAML parse, Compose config and `git diff --check` passed. The mock-payment script completed a live local order/payment flow; response was HTTP 200 and order remained PLACED while payment became SUCCEEDED. An initial test used Buffer transmission that Supertest JSON-encoded; it was corrected to send the literal signed JSON string.
+- Human verification: pending.

@@ -86,12 +86,25 @@ model Order {
   createdAt          DateTime      @default(now())
   updatedAt          DateTime      @updatedAt
 
-  customer      User       @relation("OrderCustomer", fields: [customerId], references: [id], onDelete: Restrict)
-  restaurant    Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
-  assignedRider Rider?     @relation(fields: [assignedRiderId], references: [id], onDelete: SetNull)
+  customer      User           @relation("OrderCustomer", fields: [customerId], references: [id], onDelete: Restrict)
+  restaurant    Restaurant     @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  assignedRider Rider?         @relation(fields: [assignedRiderId], references: [id], onDelete: SetNull)
+  paymentEvents PaymentEvent[]
 
   @@unique([customerId, idempotencyKey])
   @@index([customerId, createdAt])
   @@index([restaurantId, status, createdAt])
   @@index([assignedRiderId, status])
+}
+
+model PaymentEvent {
+  id              String   @id @default(uuid())
+  providerEventId String   @unique @db.VarChar(200)
+  orderId         String
+  eventType       String   @db.VarChar(100)
+  amount          Decimal  @db.Decimal(10, 2)
+  receivedAt      DateTime @default(now())
+  order           Order    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([orderId, receivedAt])
 }

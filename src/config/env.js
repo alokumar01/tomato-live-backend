@@ -9,6 +9,8 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(32),
   JWT_EXPIRES_IN: z.string().regex(/^\d+[smhd]$/).default('1h'),
   ENABLE_EVAL_ENDPOINTS: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
+  PAYMENT_WEBHOOK_SECRET: z.string().min(16),
+  API_BASE_URL: z.string().url().default('http://localhost:3000'),
 });
 
 const result = envSchema.safeParse(process.env);

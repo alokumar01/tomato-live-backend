@@ -18,5 +18,9 @@ export function handleError(error, _request, response, _next) {
     return response.status(400).json({ error: { code: 'INVALID_JSON', message: 'Request body must be valid JSON' } });
   }
 
+  if (error?.status === 413) {
+    return response.status(413).json({ error: { code: 'PAYLOAD_TOO_LARGE', message: 'Request body is too large' } });
+  }
+
   return response.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'An unexpected error occurred' } });
 }

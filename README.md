@@ -47,4 +47,16 @@ curl -X POST http://localhost:3000/api/orders \
 
 `GET /api/orders/:id` is available to the owning customer, responsible restaurant, assigned rider, or admin. `POST /api/orders/:id/status` accepts `{ "status": "ACCEPTED|READY|PICKED_UP|DELIVERED|CANCELLED" }`. The responsible restaurant accepts only after P4 marks payment successful. Before pickup, the customer, restaurant, or admin may cancel; cancellation does not perform a refund.
 
-The health, actor and order endpoints are implemented. `/docs`, payment, rider location, dispatch, tracking and AI endpoints remain pending later phases.
+The health, actor, order and payment webhook endpoints are implemented. `/docs`, rider location, dispatch, tracking and AI endpoints remain pending later phases.
+
+## Mock payment webhook
+
+Set `PAYMENT_WEBHOOK_SECRET` in `.env`; for the competition deployment it must be `whsec_aiopen_r2_test`. The mock endpoint validates `X-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256>` over `t + '.' + the exact raw request body`, with a 300 second timestamp tolerance. Same event ID and payload returns HTTP 200 with `duplicate: true`; conflicting reuse returns HTTP 409.
+
+After creating an order, run:
+
+```sh
+pnpm run payment:mock -- <order-uuid> 12.50
+```
+
+The script reads `API_BASE_URL` and `PAYMENT_WEBHOOK_SECRET` from `.env`, signs the exact JSON string it sends, and prints the HTTP response. Payment success changes `payment_status` but leaves `status` as `PLACED`; the restaurant still accepts the order separately. A payment for a cancelled order returns 409 and is not stored. This mock has no refund flow, so manual resolution would be required.
