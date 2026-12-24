@@ -6,6 +6,7 @@ import { createEvalRouter } from './routes/eval.js';
 import { logger } from './logger.js';
 import { createOrderRouter } from './modules/orders/order.routes.js';
 import { createPaymentRouter } from './modules/payments/payment.routes.js';
+import { createRiderRouter } from './modules/riders/rider.routes.js';
 
 export function createApp(dependencies, options = {}) {
   const app = express();
@@ -28,9 +29,10 @@ export function createApp(dependencies, options = {}) {
   });
 
   app.use('/api/auth', createAuthRouter(dependencies.prisma));
-  app.use('/api/eval', createEvalRouter(dependencies.prisma, options.enableEvalEndpoints ?? env.ENABLE_EVAL_ENDPOINTS));
+  app.use('/api/eval', createEvalRouter(dependencies.prisma, dependencies.redis, options.enableEvalEndpoints ?? env.ENABLE_EVAL_ENDPOINTS));
   app.use('/api/orders', createOrderRouter(dependencies.prisma));
   app.use('/api/payments', createPaymentRouter(dependencies.prisma));
+  app.use('/api/riders', createRiderRouter(dependencies.redis));
   app.use((_request, _response, next) => next(new HttpError(404, 'NOT_FOUND', 'Not found')));
   app.use((error, request, response, next) => {
     if (!(error?.status >= 400 && error?.status < 500)) {

@@ -47,7 +47,7 @@ curl -X POST http://localhost:3000/api/orders \
 
 `GET /api/orders/:id` is available to the owning customer, responsible restaurant, assigned rider, or admin. `POST /api/orders/:id/status` accepts `{ "status": "ACCEPTED|READY|PICKED_UP|DELIVERED|CANCELLED" }`. The responsible restaurant accepts only after P4 marks payment successful. Before pickup, the customer, restaurant, or admin may cancel; cancellation does not perform a refund.
 
-The health, actor, order and payment webhook endpoints are implemented. `/docs`, rider location, dispatch, tracking and AI endpoints remain pending later phases.
+The health, actor, order, payment webhook and rider location endpoints are implemented. `/docs`, dispatch, tracking and AI endpoints remain pending later phases.
 
 ## Mock payment webhook
 
@@ -60,3 +60,7 @@ pnpm run payment:mock -- <order-uuid> 12.50
 ```
 
 The script reads `API_BASE_URL` and `PAYMENT_WEBHOOK_SECRET` from `.env`, signs the exact JSON string it sends, and prints the HTTP response. Payment success changes `payment_status` but leaves `status` as `PLACED`; the restaurant still accepts the order separately. A payment for a cancelled order returns 409 and is not stored. This mock has no refund flow, so manual resolution would be required.
+
+## Rider location
+
+`POST /api/riders/:id/location` accepts `{ "lat": 31.25, "lng": 75.70 }` from that rider's JWT. Redis keeps one GEO member per rider in `riders:locations`, a 60 second `rider:<id>:heartbeat` key, and a `rider:<id>:last-seen` timestamp. Expired heartbeat keys mean offline; GEO members remain and are filtered from nearby search. Evaluator-created riders are initialized at the supplied `near` coordinates. Search radius defaults to 5 km and can be configured with `RIDER_SEARCH_RADIUS_KM`.

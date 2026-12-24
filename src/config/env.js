@@ -11,6 +11,7 @@ const envSchema = z.object({
   ENABLE_EVAL_ENDPOINTS: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   PAYMENT_WEBHOOK_SECRET: z.string().min(16),
   API_BASE_URL: z.string().url().default('http://localhost:3000'),
+  RIDER_SEARCH_RADIUS_KM: z.coerce.number().positive().max(100).default(5),
 });
 
 const result = envSchema.safeParse(process.env);

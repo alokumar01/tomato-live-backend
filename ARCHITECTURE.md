@@ -36,6 +36,14 @@ Express mounts a 16 KiB `express.raw` parser on `/api/payments/webhook` before t
 
 `PaymentEvent.providerEventId` is unique. In one Prisma transaction, the service records the event and conditionally changes a non-cancelled PENDING order to SUCCEEDED. A matching duplicate is acknowledged with 200; conflicting reuse returns 409. A separate new event for an already-paid order is recorded with `already_paid: true` but does not update the order again. Restaurant acceptance remains a separate order request. Cancelled orders return 409 and the event is not stored; the mock has no refund or reconciliation operation, so such a captured payment needs manual resolution.
 
+## Implemented P5 rider location
+
+`POST /api/riders/:id/location` requires a RIDER token whose actor ID matches the URL. One Redis GEO set, `riders:locations`, stores each rider ID as one member at longitude/latitude. A Redis transaction also writes `rider:<id>:last-seen` and refreshes `rider:<id>:heartbeat` with a 60 second expiry. GPS pings do not create PostgreSQL history.
+
+`findNearbyOnlineRiders` runs an ascending `GEOSEARCH` within the configured radius (5 km by default), then pipelines heartbeat and last-seen checks for all spatial candidates. It does not apply a small candidate count before filtering offline riders. Expired riders remain in the GEO set, so every nearby result must pass the heartbeat check. `getRiderLocation` returns null coordinates while offline but retains the last-seen timestamp.
+
+Evaluator-created riders are initialized at the supplied `near` coordinates and become online for 60 seconds. If Redis initialization fails, the request returns 503 instead of reporting successful readiness; PostgreSQL actors already committed before the Redis call remain persisted and are not online. The evaluator can retry by creating new actors. Dispatch has not been implemented.
+
 ## Later design proposals
 
-Dispatch, Redis rider locations, SSE and AI remain future phases. Dispatch must run in a worker, not in an HTTP request. PostgreSQL owns orders, payments, offers, assignment and capacity. Redis will hold latest rider location and heartbeat. Any DB-to-queue gap needs durable reconciliation before final submission. These remain design requirements for later phases, not current behavior.
+Dispatch, SSE and AI remain future phases. Dispatch must run in a worker, not in an HTTP request. PostgreSQL owns orders, payments, offers, assignment and capacity. Redis holds latest rider location and heartbeat. Any DB-to-queue gap needs durable reconciliation before final submission. These remain design requirements for later phases, not current behavior.

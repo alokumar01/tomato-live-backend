@@ -9,7 +9,18 @@ import { handleError } from '../src/errors.js';
 import { assertOwnsResource, requireAuth, requireRole } from '../src/middleware/auth.js';
 
 const createdUsers = [];
-const redis = { ping: async () => 'PONG' };
+const redis = {
+  ping: async () => 'PONG',
+  multi() {
+    const commands = [];
+    const transaction = {
+      geoadd: (...args) => { commands.push(['geoadd', args]); return transaction; },
+      set: (...args) => { commands.push(['set', args]); return transaction; },
+      exec: async () => commands.map(() => [null, 'OK']),
+    };
+    return transaction;
+  },
+};
 const database = prisma;
 
 function makeApp(enableEvalEndpoints = false) {

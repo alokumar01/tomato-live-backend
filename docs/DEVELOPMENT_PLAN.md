@@ -9,7 +9,7 @@ One phase at a time. Every phase ends with actual test results, developer review
 | P2 Auth/eval | Dec 21 | JWT/RBAC/ownership helpers, exact actor hook with flag, demo accounts, unauthorized/invalid requests rejected |
 | P3 Orders | Dec 22 | Implemented exact endpoints; legal transitions; concurrent same-key creation yields one order; conflicting key rejected; unpaid accept rejected; awaiting review |
 | P4 Payments | Dec 22 | Implemented raw-body HMAC; amount/order validation; timestamp; forged/stale/duplicate cases; atomic update; awaiting review |
-| P5 Locations | Dec 23 | Valid coordinates, rider ownership, GEO search, heartbeat 60s, stale rider filtering |
+| P5 Locations | Dec 23 | Implemented valid coordinates, rider ownership, GEO search, heartbeat 60s and stale rider filtering; awaiting review |
 | P6 Dispatch | Dec 24 | READY schedules durable async work; nearest eligible rider; offers endpoint; delayed expiry; no-rider retry; idempotent jobs |
 | P7 Acceptance | Dec 24 | Atomic assignment and capacity; late accept fails; expiry/accept race safe; capacity release once; concurrent tests |
 | P8 Tracking | Dec 25 | Authorized SSE initial snapshot, status/GPS events, ETA updates, disconnect cleanup |

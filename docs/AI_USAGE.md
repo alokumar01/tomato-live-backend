@@ -31,3 +31,10 @@ For each Codex session record date, phase, task/prompt summary, generated or cha
 - AI-generated/changed: PaymentEvent schema/migration; raw-body middleware and payment module; `scripts/mock-payment.js`; webhook tests; `.env.example`, validated config, API spec, architecture, README, plan, progress and private payment notes.
 - Verification: additive `payment_events` migration applied, Prisma client generated, and migration status is clean. `pnpm test` passed all 36 tests. JavaScript syntax, OpenAPI YAML parse, Compose config and `git diff --check` passed. The mock-payment script completed a live local order/payment flow; response was HTTP 200 and order remained PLACED while payment became SUCCEEDED. An initial test used Buffer transmission that Supertest JSON-encoded; it was corrected to send the literal signed JSON string.
 - Human verification: pending.
+
+## 2026-12-24 — P5
+
+- Task: add rider location updates, Redis GEO, 60 second heartbeat, online lookup, nearby online search, evaluator initialization, tests and beginner-oriented Redis documentation.
+- AI-generated/changed: rider service/controller/schema/routes; evaluator Redis initialization and environment radius; Redis integration tests; OpenAPI, architecture, README, progress, plan and AI log; private Redis and related learning notes.
+- Verification: `pnpm test` passed all 42 tests; six P5 tests used the local real Redis container and PostgreSQL. Frozen install, migration status, Prisma generation, JavaScript syntax, OpenAPI YAML, Compose config and `git diff --check` passed. No P5 database migration was needed.
+- Human verification: pending.

@@ -1,6 +1,6 @@
 # Progress
 
-Current phase: P4 implemented; human review pending. Stop before P5.
+Current phase: P5 implemented; human review pending. Stop before P6.
 
 ## P0 — Foundation (2026-12-24)
 
@@ -15,7 +15,7 @@ Current phase: P4 implemented; human review pending. Stop before P5.
 - Added bcrypt login, JWT signing/verification, role and ownership middleware, gated evaluator actor creation, strict Zod request validation and demo account seeding.
 - Added 7 authentication/evaluation tests. Verification: both migrations applied; Prisma client generated; migration status clean; demo seeder created four local actors; `pnpm test` passed (8 total tests); `node --check` passed for the server and app; Compose config passed; live `/health` and demo login returned success.
 - Human verification: pending.
-- Known limits: evaluation-created rider locations are not written to Redis; rider heartbeat and location are intentionally deferred to P5. `/docs` will be exposed in P11; `docs/openapi.yaml` records current endpoints as a starting point.
+- Known limits at P1/P2: evaluator rider locations and heartbeat were not initialized until P5. `/docs` will be exposed in P11; `docs/openapi.yaml` is the incremental contract source.
 
 P1/P2 are the accepted baseline for P3; their verification notes above remain unchanged.
 
@@ -38,7 +38,19 @@ P3 was approved as the baseline for P4.
 - Added raw-body HMAC-SHA256 verification with timing-safe comparison, exact signature format, 300 second past/future tolerance, a 16 KiB route body limit, and Zod validation after signature verification.
 - Event insert and conditional payment status update run in one transaction. Same ID and payload returns 200 duplicate acknowledgement; conflicting reuse returns 409. A distinct event for an already-paid order is recorded without another order update. Cancelled orders return 409 and remain cancelled; no event row is recorded and no refund is possible in this mock.
 - Added `scripts/mock-payment.js` and 12 webhook tests. Initial test attempt found Supertest encoded a Buffer as a JSON object; tests now send the literal signed JSON string. `pnpm test` passed all 36 tests; frozen install, Prisma generate/status, JavaScript syntax checks, OpenAPI YAML parse, Compose config and `git diff --check` passed. A live local create-and-pay smoke flow returned HTTP 200 and left the order PLACED with payment SUCCEEDED.
-- Human verification: pending. No commit, push or deploy performed.
+- Human verification: pending. Commit `b21b1a1 feat: add secure payment webhook` was pushed to `origin/main` after explicit user authorization; no deployment was performed.
 - Boundaries: restaurant acceptance remains explicit; P4 does not move an order to ACCEPTED or add a real payment provider.
 
-Stop here for developer review before P5.
+P4 was approved as the baseline for P5.
+
+## P5 — Rider locations and heartbeat (2026-12-24)
+
+- Added authenticated `POST /api/riders/:id/location`, strict Redis-compatible coordinate validation, latest-location GEO writes, a 60 second heartbeat, persistent last-seen timestamp, location lookup, online check and nearby online rider search.
+- Redis keys: `riders:locations`; `rider:<id>:heartbeat` with EX 60; and `rider:<id>:last-seen` containing server Unix milliseconds. Nearby queries use ascending GEOSEARCH results and batch heartbeat checks without applying a candidate count before offline filtering.
+- Evaluator-created riders initialize at `near.lat`/`near.lng`. A Redis write failure returns 503; actor rows already committed in PostgreSQL remain, but the API does not claim they are online.
+- Added six real-Redis tests, including TTL refresh/expiration, online recovery, duplicate GEO member update, distance ordering, auth, validation and evaluator initialization.
+- Verification: `pnpm test` passed all 42 tests, including six real-Redis tests; frozen install, Redis/PostgreSQL-backed migrations status, Prisma generation, JavaScript syntax checks, OpenAPI YAML parse, Compose config and `git diff --check` passed. No database schema migration was required.
+- Human verification: pending. No commit, push or deploy performed.
+- Boundaries: no Redis GEO capacity/assignment logic, BullMQ, dispatch worker, SSE or AI support.
+
+Stop here for developer review before P6.

@@ -3,19 +3,20 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { createToken } from '../auth.js';
 import { HttpError } from '../errors.js';
+import { initializeRiderLocations } from '../modules/riders/rider.service.js';
 
 const actorsSchema = z.object({
   riders: z.number().int().min(0).max(1000),
   restaurants: z.number().int().min(0).max(1000),
   customers: z.number().int().min(0).max(5000),
   near: z.object({
-    lat: z.number().min(-90).max(90),
+    lat: z.number().min(-85.05112878).max(85.05112878),
     lng: z.number().min(-180).max(180),
   }).strict(),
   rider_capacity: z.number().int().min(1).max(20),
 }).strict();
 
-export function createEvalRouter(prisma, enabled) {
+export function createEvalRouter(prisma, redis, enabled) {
   const router = Router();
 
   router.post('/actors', async (request, response) => {
@@ -53,6 +54,8 @@ export function createEvalRouter(prisma, enabled) {
         });
       }
     });
+
+    await initializeRiderLocations(redis, byRole.RIDER.map((user) => user.id), near.lat, near.lng);
 
     response.status(201).json({
       riders: byRole.RIDER.map((user) => ({ id: user.id, token: createToken(user), capacity })),
