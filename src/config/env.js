@@ -6,6 +6,9 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   DATABASE_URL: z.string().url(),
   REDIS_URL: z.string().url(),
+  JWT_SECRET: z.string().min(32),
+  JWT_EXPIRES_IN: z.string().regex(/^\d+[smhd]$/).default('1h'),
+  ENABLE_EVAL_ENDPOINTS: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
 });
 
 const result = envSchema.safeParse(process.env);

@@ -1,3 +1,5 @@
+import 'dotenv/config';
+
 process.env.NODE_ENV = 'test';
-process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test';
-process.env.REDIS_URL ??= 'redis://localhost:6379';
+process.env.JWT_SECRET ??= 'test-secret-for-local-automated-tests-only-32chars';
+process.env.ENABLE_EVAL_ENDPOINTS ??= 'false';

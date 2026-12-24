@@ -3,31 +3,30 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
+    "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "build": "tsc --project jsconfig.json --noEmit false",
-    "start": "node dist/src/server.js",
-    "typecheck": "tsc --project jsconfig.json --noEmit",
     "test": "vitest run",
     "db:generate": "prisma generate",
-    "db:check": "prisma db pull --print"
+    "db:migrate": "prisma migrate dev",
+    "db:seed": "node scripts/seed-demo.js"
   },
   "dependencies": {
     "@prisma/client": "6.19.3",
+    "bcryptjs": "3.0.3",
     "dotenv": "18.0.10",
     "express": "5.3.0",
     "ioredis": "6.2.0",
+    "jsonwebtoken": "9.0.3",
     "pino": "10.4.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@types/express": "5.0.6",
-    "@types/node": "26.6.12",
-    "@types/supertest": "6.0.3",
     "prisma": "6.19.3",
     "supertest": "7.3.2",
-    "typescript": "7.1.2",
     "vitest": "3.2.7"
   }
 }

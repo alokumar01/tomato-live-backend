@@ -6,3 +6,92 @@ datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
+
+enum Role {
+  CUSTOMER
+  RESTAURANT
+  RIDER
+  ADMIN
+}
+
+enum OrderStatus {
+  PLACED
+  ACCEPTED
+  READY
+  PICKED_UP
+  DELIVERED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+}
+
+model User {
+  id             String      @id @default(uuid())
+  email          String      @unique
+  passwordHash   String?
+  role           Role
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  restaurant     Restaurant?
+  rider          Rider?
+  customerOrders Order[]     @relation("OrderCustomer")
+
+  @@index([role])
+}
+
+model Restaurant {
+  // The profile ID is also its owner's user ID, keeping actor IDs consistent in JWTs and APIs.
+  id        String   @id
+  latitude  Float
+  longitude Float
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [id], references: [id], onDelete: Cascade)
+  orders    Order[]
+}
+
+model Rider {
+  // The profile ID is also its owner's user ID.
+  id                String   @id
+  capacity          Int
+  activeAssignments Int      @default(0)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  user              User     @relation(fields: [id], references: [id], onDelete: Cascade)
+  assignedOrders    Order[]
+
+  @@index([capacity, activeAssignments])
+}
+
+model Order {
+  id                 String        @id @default(uuid())
+  customerId         String
+  restaurantId       String
+  assignedRiderId    String?
+  status             OrderStatus   @default(PLACED)
+  paymentStatus      PaymentStatus @default(PENDING)
+  total              Decimal       @db.Decimal(10, 2)
+  deliveryLatitude   Float
+  deliveryLongitude  Float
+  idempotencyKey     String        @db.VarChar(200)
+  requestFingerprint String        @db.Char(64)
+  acceptedAt         DateTime?
+  readyAt            DateTime?
+  pickedUpAt         DateTime?
+  deliveredAt        DateTime?
+  cancelledAt        DateTime?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  customer      User       @relation("OrderCustomer", fields: [customerId], references: [id], onDelete: Restrict)
+  restaurant    Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  assignedRider Rider?     @relation(fields: [assignedRiderId], references: [id], onDelete: SetNull)
+
+  @@unique([customerId, idempotencyKey])
+  @@index([customerId, createdAt])
+  @@index([restaurantId, status, createdAt])
+  @@index([assignedRiderId, status])
+}

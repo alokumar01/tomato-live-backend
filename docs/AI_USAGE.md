@@ -10,3 +10,17 @@ For each Codex session record date, phase, task/prompt summary, generated or cha
 - AI-generated/changed: package metadata and lockfile; Compose and environment examples; Prisma connection-only schema; `src/` startup, logging, health and error handling; one Supertest health test; README; P0 progress; and the P0 language in the development plan.
 - Verification run: dependency installation completed; typecheck passed; build passed; 1 test passed; Compose config validation passed; both local containers became healthy; live `GET /health` returned HTTP 200 with PostgreSQL and Redis both healthy.
 - Human verification: pending.
+
+## 2026-12-24 — P1/P2
+
+- Task: implement the minimum actor database schema and migration, password login/JWT authorization, gated evaluator actor endpoint, tests and learning documentation. No order or dispatch features.
+- AI-generated/changed: JavaScript-only project scripts and env example; Prisma schema/migrations; `src/auth.js`, `src/errors.js`, auth middleware and auth/eval routes; demo seed script; tests; API/OpenAPI notes; README, architecture, plan, progress, AGENTS and `aalok/` handbook.
+- Verification: both migrations applied on local Compose PostgreSQL; Prisma client generated; migration status clean; demo seeder ran; all 8 tests passed; Compose config and `node --check` passed; live health and demo login smoke checks succeeded. The first DB-backed test run used a placeholder database URL and failed; test setup was corrected to load `.env` before the successful run.
+- Human verification: pending.
+
+## 2026-12-24 — P3
+
+- Task: implement order creation, read access, state transitions, payment gating, cancellation and customer-scoped idempotency; keep private learning notes ignored by Git.
+- AI-generated/changed: order Prisma model and two migrations; `src/modules/orders/`; order integration tests; OpenAPI, architecture, README, plan, progress and this log; local `aalok/orders.md` and edits to private database/API/index notes; `.gitignore` and AGENTS privacy instruction.
+- Verification: migrations deployed to local PostgreSQL without reset; Prisma client generated; full Vitest suite passed (24 tests); test assertions checked persisted rows for idempotency and concurrent transition outcomes. Learning files remain untracked and ignored.
+- Human verification: pending.

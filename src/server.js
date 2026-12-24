@@ -12,7 +12,6 @@ await redis.connect();
 server.listen(env.PORT, () => logger.info({ port: env.PORT }, 'Tomato Live API listening'));
 
 let shuttingDown = false;
-/** @param {string} signal */
 async function shutdown(signal) {
   if (shuttingDown) return;
   shuttingDown = true;

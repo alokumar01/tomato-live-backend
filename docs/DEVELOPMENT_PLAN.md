@@ -4,10 +4,10 @@ One phase at a time. Every phase ends with actual test results, developer review
 
 | Phase | Target | Acceptance criteria |
 |---|---|---|
-| P0 Foundation | Dec 21 | Strictly checked JavaScript Express boots; health endpoint; env validation; Postgres/Redis Compose healthy; typecheck/test scripts; no business features |
-| P1 Data model | Dec 21 | Reviewed schema, migrations, constraints, indexes, state/cancellation/money/API decisions documented |
-| P2 Auth/eval | Dec 21 | JWT/RBAC/ownership helpers, exact actor hook with flag, test logins, unauthorized/invalid requests rejected |
-| P3 Orders | Dec 22 | Exact endpoints; legal transitions; concurrent same-key creation yields one order; conflicting key rejected; unpaid accept rejected |
+| P0 Foundation | Dec 21 | JavaScript Express boots; health endpoint; env validation; Postgres/Redis Compose healthy; test script; no business features |
+| P1 Data model | Dec 21 | Actor schema, migrations, constraints and user/profile ID mapping implemented; business decisions remain for P3+ |
+| P2 Auth/eval | Dec 21 | JWT/RBAC/ownership helpers, exact actor hook with flag, demo accounts, unauthorized/invalid requests rejected |
+| P3 Orders | Dec 22 | Implemented exact endpoints; legal transitions; concurrent same-key creation yields one order; conflicting key rejected; unpaid accept rejected; awaiting review |
 | P4 Payments | Dec 22 | Raw-body HMAC; amount/order validation; timestamp; forged/stale/duplicate cases; atomic update |
 | P5 Locations | Dec 23 | Valid coordinates, rider ownership, GEO search, heartbeat 60s, stale rider filtering |
 | P6 Dispatch | Dec 24 | READY schedules durable async work; nearest eligible rider; offers endpoint; delayed expiry; no-rider retry; idempotent jobs |

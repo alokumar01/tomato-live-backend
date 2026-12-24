@@ -1,30 +1,31 @@
 # Tomato Live — Codex instructions
 
 ## Goal
-Build the solo Tomato Live backend competition entry. Deadline: 27 December 2026, 23:59 IST. Backend only. Optimize for working mandatory requirements and explainability, not architectural sophistication.
+Build the solo Tomato Live backend competition entry. Deadline: 27 December 2026, 23:59 IST. Backend only. Optimize for mandatory requirements and explainability, not architectural sophistication.
 
-Read docs/PROBLEM_STATEMENT.md, docs/DEVELOPMENT_PLAN.md, ARCHITECTURE.md and docs/PROGRESS.md before making changes. The official brief takes precedence over our proposed design. Ask about conflicting or ambiguous requirements rather than silently changing contracts.
-
-## Stack
-Node.js LTS, TypeScript, Express, PostgreSQL, Prisma, Redis, ioredis, BullMQ, JWT, Zod, SSE, Node crypto, Pino, OpenAPI/Swagger UI, Docker Compose, Vitest or Jest with Supertest. Choose one test runner. LLM provider to be decided in P9. No frontend, real payment gateway, Kafka, RabbitMQ, microservices, Kubernetes, vector DB or unnecessary frameworks. Use compatible stable dependencies and a lockfile; report versions.
+## Language and stack
+- JavaScript only, using ES modules and `.js` application files. Do not add TypeScript source, type annotations, a compiler, or compile-based workflows.
+- Node.js LTS, Express, PostgreSQL, Prisma, Redis, ioredis, BullMQ, JWT, Zod, SSE, Node crypto, Pino, OpenAPI, Docker Compose, Vitest and Supertest.
+- Use pnpm, compatible stable dependencies and a lockfile. LLM provider is decided in P9.
+- No frontend, real payment gateway, Kafka, RabbitMQ, microservices, Kubernetes, vector DB or unnecessary frameworks.
+- Keep the code simple, small and explainable. Do not add empty feature modules or generic abstractions.
 
 ## Workflow
-- Implement only the phase explicitly requested. Inspect existing files first; do not overwrite unrelated work.
-- Keep feature modules small: routes, controller, service and validation as needed. Prefer straightforward code and meaningful names.
-- Before implementation, state scope and planned files. After implementation, report changed files, commands run, actual results, failures, remaining risks, and concepts the developer must understand.
-- Add tests with each feature, including negative cases. Never claim tests passed unless actually run. Do not hide failures or weaken tests.
-- Update PROGRESS.md and AI_USAGE.md truthfully; distinguish AI changes from human verification (pending until performed). Update architecture when decisions change.
-- Stop after each phase for human review. Do not commit, push, deploy, submit, create paid resources or advance phases without explicit permission. Suggest a commit message.
-- Never expose secrets or tokens in logs, source or Git history. Use .env.example placeholders; keep actual .env ignored. The evaluator webhook secret is deployment configuration, not hardcoded application logic.
+- Implement only the phase explicitly requested. Inspect existing files and preserve working behavior.
+- Before implementation, state scope and planned files. After implementation, report changed files, commands/results, failures, risks and concepts to understand.
+- Add focused tests with features, including negative cases. Never claim tests passed unless they ran successfully.
+- Update `docs/PROGRESS.md`, `docs/AI_USAGE.md`, architecture and `aalok/` learning notes truthfully. Human review remains pending until the user verifies the code.
+- Stop after each requested phase. Do not commit, push, deploy, submit or create paid resources unless the user explicitly authorizes it. Suggest a commit message.
+- Never expose secrets or tokens in logs, source or history. Keep `.env` ignored and use placeholders in `.env.example`.
+- The local `aalok/` learning folder is private. Keep `/aalok/` ignored and never commit or push its contents. Check `git ls-files aalok/` and `git check-ignore` when handling learning notes. Do not rewrite history without explicit permission.
 
 ## Correctness rules
-- PostgreSQL is authoritative for orders, payments, offers, assignments and capacity. Redis is for latest GPS, heartbeat, Pub/Sub and BullMQ.
-- All dispatch matching runs in a background worker, not in the HTTP handler. Do not sleep for 30 seconds in a worker; schedule a delayed expiry job.
-- Queue delivery may repeat. Jobs must be idempotent. Address the DB-to-queue failure gap with a simple durable reconciliation or outbox mechanism before final submission.
-- Offer acceptance must atomically validate ownership, unexpired offer, order eligibility and rider capacity; use database transactions and a consistent lock order. Enforce one assignment per order with a database constraint. Release capacity once on terminal transitions. Late acceptance must fail even if the expiry worker is delayed.
-- Heartbeat expires at 60 seconds. GEO entries do not expire individually; filter stale riders. Keep dispatch candidate queries bounded and avoid unbounded history writes.
-- Validate JWT roles and resource ownership. Use one error format. Eval actor endpoint is disabled unless explicitly enabled by env flag.
-- Idempotency keys are scoped to customer; protect with DB uniqueness and reject conflicting payload reuse. Validate order transitions and payment before restaurant acceptance.
-- Verify webhook HMAC against exact raw bytes and timestamp; use timing-safe comparison and unique event IDs. Reject forged/stale events; duplicate valid events must never repeat side effects. Validate order and amount.
-- SSE must authorize order access, emit initial state and subsequent updates, and clean up disconnected clients. Redis Pub/Sub is not durable; reconnects fetch current state.
-- AI tools are read-only, authorized and grounded in actual order data. Never fabricate status, location or ETA; return a clear error or factual fallback if provider fails. Do not pretend a deterministic fallback is LLM tool calling.
+- PostgreSQL is authoritative for orders, payments, offers, assignments and capacity. Redis holds latest GPS, heartbeat, Pub/Sub and BullMQ data.
+- Dispatch runs in a background worker. Use delayed expiry jobs, idempotent queue handling, and durable DB-to-queue reconciliation before final submission.
+- Acceptance atomically validates owner, offer expiry, order eligibility and rider capacity. Use consistent locks, a unique assignment constraint, and release capacity once on terminal transitions. Reject late acceptance even when expiry workers are delayed.
+- Rider heartbeat expires after 60 seconds. GEO entries do not individually expire; filter stale riders. Bound candidate queries and avoid unbounded location history.
+- Validate JWT roles and resource ownership. Use one error format. Disable evaluator actors unless enabled by environment.
+- Scope idempotency keys by customer and reject conflicting payload reuse. Validate order transitions and successful payment before restaurant acceptance.
+- Verify webhook HMAC against exact raw bytes and timestamp using timing-safe comparison and unique event IDs. Reject forged or stale events; duplicates must not repeat side effects. Validate order and amount.
+- SSE authorizes order access, sends an initial state and updates, and cleans up disconnected clients. Reconnects fetch current state because Pub/Sub is not durable.
+- AI tools are read-only, authorized and grounded in actual order data. Never fabricate status, location or ETA or misrepresent a deterministic fallback as LLM tool calling.
