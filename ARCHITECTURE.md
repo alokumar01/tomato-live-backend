@@ -1,35 +1,35 @@
-# Architecture — initial proposal
+# Architecture
 
-One repository, modular Express API and separate BullMQ worker process. PostgreSQL and Redis via Docker Compose locally. No frontend. Deployment provider undecided; verify long-running worker, SSE support, Redis durability and uptime through 31 January.
+Tomato Live is a single JavaScript Express service. PostgreSQL is the source of truth for durable records. Redis is available for later GPS, heartbeat, Pub/Sub and BullMQ work. Local services run through Docker Compose.
 
 ```mermaid
 flowchart TD
-  C[Customer / Restaurant / Rider / Admin] --> A[Express API]
-  A --> P[(PostgreSQL)]
-  A --> R[(Redis GEO / heartbeat / PubSub)]
-  A --> Q[BullMQ dispatch queue]
-  Q --> W[Dispatch worker]
-  W --> P
-  W --> R
-  W --> Q
-  R --> S[SSE gateway]
-  S --> C
-  A --> L[AI support with read-only tools]
-  L --> P
-  L --> R
+  A[Express API] --> P[(PostgreSQL)]
+  A --> R[(Redis)]
+  A --> J[JWT auth]
+  A -. later .-> Q[BullMQ dispatch worker]
+  A -. later .-> S[SSE tracking]
+  A -. later .-> L[Read-only AI support]
 ```
 
-## Proposed data model (finalize P1)
-User: role, identity, password hash where applicable. Restaurant: owner, coordinates. Rider: owner, capacity and active assignment count. Order: customer, restaurant, delivery coordinates, total, status, payment status, timestamps, optional assigned rider. Offer: order, rider, status, expiry timestamp. PaymentEvent: unique provider event ID. IdempotencyRecord or equivalent unique customer/key constraint with request fingerprint. Assignment uniqueness may be represented by a single order rider reference plus transactional guard. Add a small durable dispatch intent/reconciliation mechanism for DB/queue failures.
+## Implemented P1 data model
 
-## Dispatch
-READY commits in DB then schedules work; recover missing jobs through reconciliation. Worker searches Redis GEO in distance order, filters heartbeat and capacity, creates one pending offer per order and schedules expiry. Offer acceptance uses DB transaction with consistent row-lock order and atomic capacity checks. Expiry checks persisted deadline/status and retries next eligible rider. Repeated jobs and concurrent accept/expire must be safe. If no rider, retry with bounded backoff. No active worker sleeps waiting for offers.
+`User` stores email, optional password hash, role and timestamps. `Restaurant` and `Rider` are one-to-one profiles whose primary key is also a foreign key to `User.id`. The profile ID therefore equals the user's actor ID, JWT subject and the ID returned by the evaluator endpoint. Customers and admins need no separate profile in this phase.
 
-## Proposed policies to confirm in P1/P3
-Initial search radius 5 km configurable; cancellation allowed before pickup by authorized actors, with payment/refund behavior explicitly documented (no real refunds); ETA via Haversine distance, configurable road multiplier and speed, null when location unavailable. Money representation and API schemas must be decided and documented consistently. Pending offer does not equal assignment; capacity is enforced atomically at acceptance. Prefer a partial unique index for one pending offer per order where appropriate. Do not add route batching or surge until mandatory features pass.
+Roles are `CUSTOMER`, `RESTAURANT`, `RIDER` and `ADMIN`. Rider capacity and active assignment count are persisted. Database constraints enforce positive capacity, nonnegative active assignments, active assignments not exceeding capacity, and valid restaurant coordinates. GPS and heartbeat are not persisted in this schema; the later location phase will use Redis.
 
-## Realtime and payments
-Redis Pub/Sub broadcasts updates to authorized SSE subscribers; initial snapshot and reconnect recover current state. Latest GPS only, no unbounded GPS history. Payment HMAC uses raw bytes, timestamp tolerance (proposed 300 seconds), timing-safe verification, unique event IDs and transactional payment update. Valid duplicate delivery is a no-op; stale/forged requests rejected.
+## Implemented P2 request flow
 
-## Trade-offs
-Modular monolith reduces deployment complexity; PostgreSQL row locks favor correctness; Redis GEO is straight-line proximity not road routing; simple ETA is an estimate; Pub/Sub can lose events during disconnect; no production payment processing. This document is a proposal, not a claim of implemented features.
+`POST /api/auth/login` validates the body, finds the unique email, compares the password with bcrypt, and signs an HS256 JWT. Middleware verifies the signature and expiry, then checks role and ownership where used. The evaluator endpoint is a deliberate exception: when enabled by `ENABLE_EVAL_ENDPOINTS`, it can create actors without a bearer token. It creates rows in one PostgreSQL transaction and returns tokens without logging them.
+
+## Implemented P3 order flow
+
+`POST /api/orders` requires a customer JWT and an `Idempotency-Key`. PostgreSQL stores the order, exact two-decimal `Decimal` total, separate order/payment states, lifecycle timestamps and a SHA-256 fingerprint of normalized fields. A unique `(customerId, idempotencyKey)` index scopes keys to customers. Concurrent creates race on that index; the loser loads the winning row and returns it only when fingerprints match.
+
+Order status updates use `updateMany` with the expected current status in the `WHERE` clause. The database changes one row at most; a zero count means another request won or the state no longer matches. Restaurant acceptance also filters for `paymentStatus = SUCCEEDED`. This phase stores READY and its timestamp but does not enqueue dispatch. Payment can only be marked successful by the P4 webhook; tests set that field directly as a fixture.
+
+Cancellation is allowed to the owning customer, responsible restaurant or admin while status is PLACED, ACCEPTED or READY. It is not a refund. Later dispatch must cancel pending offers and release capacity when applicable.
+
+## Later design proposals
+
+Dispatch, payments, Redis rider locations, SSE and AI remain future phases. Dispatch must run in a worker, not in an HTTP request. PostgreSQL owns orders, payments, offers, assignment and capacity. Redis will hold latest rider location and heartbeat. Any DB-to-queue gap needs durable reconciliation before final submission. These remain design requirements for later phases, not current behavior.

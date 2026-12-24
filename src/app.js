@@ -1,10 +1,12 @@
 import express from 'express';
+import { env } from './config/env.js';
+import { handleError, HttpError } from './errors.js';
+import { createAuthRouter } from './routes/auth.js';
+import { createEvalRouter } from './routes/eval.js';
 import { logger } from './logger.js';
+import { createOrderRouter } from './modules/orders/order.routes.js';
 
-/** @typedef {{ prisma: { $queryRaw: (query: TemplateStringsArray) => Promise<unknown> }, redis: { ping: () => Promise<string> } }} HealthDependencies */
-
-/** @param {HealthDependencies} dependencies */
-export function createApp(dependencies) {
+export function createApp(dependencies, options = {}) {
   const app = express();
   app.use(express.json());
 
@@ -23,9 +25,15 @@ export function createApp(dependencies) {
     });
   });
 
-  app.use((/** @type {Error} */ error, /** @type {import('express').Request} */ _request, /** @type {import('express').Response} */ response, /** @type {import('express').NextFunction} */ _next) => {
-    logger.error({ err: error }, 'Unhandled request error');
-    response.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'An unexpected error occurred' } });
+  app.use('/api/auth', createAuthRouter(dependencies.prisma));
+  app.use('/api/eval', createEvalRouter(dependencies.prisma, options.enableEvalEndpoints ?? env.ENABLE_EVAL_ENDPOINTS));
+  app.use('/api/orders', createOrderRouter(dependencies.prisma));
+  app.use((_request, _response, next) => next(new HttpError(404, 'NOT_FOUND', 'Not found')));
+  app.use((error, request, response, next) => {
+    if (!(error?.status >= 400 && error?.status < 500)) {
+      logger.error({ err: error, path: request.path }, 'Unhandled request error');
+    }
+    handleError(error, request, response, next);
   });
 
   return app;
