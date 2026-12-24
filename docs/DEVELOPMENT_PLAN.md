@@ -1,0 +1,22 @@
+# Development plan
+
+One phase at a time. Every phase ends with actual test results, developer review and a suggested commit. Dates are targets, not guarantees.
+
+| Phase | Target | Acceptance criteria |
+|---|---|---|
+| P0 Foundation | Dec 21 | Strictly checked JavaScript Express boots; health endpoint; env validation; Postgres/Redis Compose healthy; typecheck/test scripts; no business features |
+| P1 Data model | Dec 21 | Reviewed schema, migrations, constraints, indexes, state/cancellation/money/API decisions documented |
+| P2 Auth/eval | Dec 21 | JWT/RBAC/ownership helpers, exact actor hook with flag, test logins, unauthorized/invalid requests rejected |
+| P3 Orders | Dec 22 | Exact endpoints; legal transitions; concurrent same-key creation yields one order; conflicting key rejected; unpaid accept rejected |
+| P4 Payments | Dec 22 | Raw-body HMAC; amount/order validation; timestamp; forged/stale/duplicate cases; atomic update |
+| P5 Locations | Dec 23 | Valid coordinates, rider ownership, GEO search, heartbeat 60s, stale rider filtering |
+| P6 Dispatch | Dec 24 | READY schedules durable async work; nearest eligible rider; offers endpoint; delayed expiry; no-rider retry; idempotent jobs |
+| P7 Acceptance | Dec 24 | Atomic assignment and capacity; late accept fails; expiry/accept race safe; capacity release once; concurrent tests |
+| P8 Tracking | Dec 25 | Authorized SSE initial snapshot, status/GPS events, ETA updates, disconnect cleanup |
+| P9 AI | Dec 25 | Real LLM tool calls, read-only authorized tools, grounded answers, delay classification, provider failure handling |
+| P10 Tests/simulator | Dec 26 | 200 orders/100 moving riders simulator; 300-order/100-rider load scenario; invariant checks; actual results |
+| P11 Docs/deploy | Dec 26 | /docs complete; API and worker deployed; exact hooks enabled; smoke tests, SSE and payment verified; uptime plan |
+| P12 Final checks | Dec 27 | README, architecture, AI log, test logins, feature status, no secrets, incognito check |
+| P13 Walkthrough | Dec 27 | Explain locks, late acceptance, scaling, retries and trade-offs; verify submission links; target 18:00 IST |
+
+Deploy a basic smoke test earlier if feasible. Keep bonuses deferred. No paid provider or deployment choice without user approval.

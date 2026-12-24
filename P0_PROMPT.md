@@ -1,0 +1,7 @@
+# Codex task — P0 foundation only
+
+Read AGENTS.md, docs/PROBLEM_STATEMENT.md, docs/DEVELOPMENT_PLAN.md, ARCHITECTURE.md and docs/PROGRESS.md. Inspect the repository before changing files. Implement P0 only.
+
+Initialize a minimal Node.js LTS + TypeScript + Express project. Use npm, a lockfile, compatible stable versions, strict TypeScript, Pino, Zod environment validation, Prisma/PostgreSQL and ioredis connection configuration. Add Docker Compose for local PostgreSQL and Redis with persistent volumes and health checks. Provide .env.example and .gitignore, minimal README setup instructions, app.ts separated from server.ts, consistent error handling, GET /health, graceful shutdown, and one health endpoint test using a single test runner plus Supertest. A health endpoint should distinguish readiness failures if dependencies are checked; document its semantics. Configure dev/build/start/typecheck/test scripts. Do not implement business schemas, authentication, dispatch, payment, SSE or AI yet. Do not create empty feature folders unnecessarily. No paid services or deployment. Do not overwrite planning docs except truthful progress/AI log updates. Do not commit or push.
+
+Run available checks (install, typecheck, build, test, Compose config and infrastructure smoke checks if Docker is available). Report actual results and any environmental blockers. Explain app/server separation, environment validation, dependency lifecycle and Docker configuration in plain language. List files changed and suggested commit message. Stop for my review before P1.
