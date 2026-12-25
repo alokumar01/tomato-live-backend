@@ -1,6 +1,6 @@
 # Progress
 
-Current phase: P8 implemented; human review pending. Stop before P9.
+Current phase: P9 implemented; human review pending. Stop before P10.
 
 ## P0 — Foundation (2026-12-24)
 
@@ -74,4 +74,14 @@ P4 was approved as the baseline for P5.
 - Verification: frozen pnpm install, Prisma validation and migration status passed; all JavaScript files passed `node --check`; OpenAPI YAML parsing, Compose config, `git diff --check`, and private-folder ignore/untracked checks passed. Full `pnpm test` passed 62 tests across 7 files, including eight tracking tests. A standalone `pnpm start` smoke check connected the tracking subscriber, returned HTTP 200 from `/health`, and shut down on SIGINT.
 - Human verification: pending. No commit, push or deployment performed.
 
-Stop here for developer review before P9.
+## P9 — Grounded AI order support (2026-12-25)
+
+- Added authenticated `POST /api/support/ask` for an order-owning customer or admin. Authorization completes before any Gemini request or order-specific tool reads. Requests and empty tool arguments are validated with Zod.
+- Added Google `@google/genai` 3.12.0 using Gemini 3.5 Flash-Lite by default, native function declarations, a 15 second timeout and a bounded loop. The three tools read order/payment lifecycle, P8 live tracking/ETA, and deterministic delay classification. No model-provided order ID or SQL is accepted.
+- Delay thresholds default to 20 minutes for restaurant preparation after ACCEPTED, 10 minutes for READY without an assigned rider, and 45 minutes after pickup. Payment pending, outstanding/expired offers and offline rider are separately identified when facts support them. These are configurable operational labels, not promised ETAs or causal claims.
+- Missing key, provider failure, timeout, invalid tool call and unusable model output use an explicitly labeled deterministic fallback. A live Gemini smoke test with a synthetic local order returned HTTP 200, `gemini_function_calling`, all three allowlisted tool names, and a non-empty answer. The fixture was deleted after the request; the key and answer were not printed.
+- Added real PostgreSQL-backed integration coverage with a mocked provider for tool-call flow, ownership-before-provider behavior, missing credentials, invalid arguments and provider timeout. Final `pnpm test` passed all 67 tests across 8 files.
+- Additional checks passed: frozen pnpm install, all JavaScript `node --check`, Prisma schema validation, Docker Compose config validation, OpenAPI YAML parse, and `git diff --check`. `protobufjs` was added to pnpm's build allowlist because its dependency postinstall performs a local version-scheme check; no network or generated code is involved.
+- Real local end-to-end verification used healthy PostgreSQL/Redis, the Express API with evaluator actors enabled, the running BullMQ worker, the signed mock payment script, and the configured Gemini provider. The order went through payment, ACCEPTED, READY, rider offer/acceptance, live rider location, and PICKED_UP. Both real HTTP support requests returned 200 in `gemini_function_calling` mode and Gemini actually requested all three tools. Ground truth was `PICKED_UP`, live location, ETA 4 minutes, and `no_known_delay`. Gemini answered that the order was on the way and not operationally delayed; it did not invent a delay. A different customer received 403. Synthetic PostgreSQL records, rider Redis keys, and BullMQ jobs were cleaned successfully. One setup retry fixed a missing idempotency header, and another fixed the local pnpm payment-script argument form; no application-code failure remained.
+- Updated OpenAPI, README, architecture, `.env.example`, this progress log, AI usage log and private learning notes. No schema migration was required.
+- Human verification: pending. No commit, push or deployment performed.

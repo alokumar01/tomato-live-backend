@@ -2,6 +2,7 @@ packages:
   - .
 
 allowBuilds:
+  protobufjs: true
   msgpackr-extract: true
   '@prisma/client': true
   '@prisma/engines': true

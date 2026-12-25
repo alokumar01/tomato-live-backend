@@ -17,6 +17,12 @@ const envSchema = z.object({
   ETA_AVERAGE_SPEED_KMH: z.coerce.number().positive().max(150).default(25),
   ETA_ROAD_DISTANCE_MULTIPLIER: z.coerce.number().min(1).max(3).default(1.3),
   TRACKING_REFRESH_INTERVAL_MS: z.coerce.number().int().min(1_000).max(300_000).default(15_000),
+  GEMINI_API_KEY: z.preprocess((value) => value === '' ? undefined : value, z.string().trim().min(1).optional()),
+  GEMINI_MODEL: z.string().trim().min(1).default('gemini-3.5-flash-lite'),
+  GEMINI_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(60_000).default(15_000),
+  SUPPORT_PREPARATION_DELAY_MINUTES: z.coerce.number().int().min(1).max(240).default(20),
+  SUPPORT_ASSIGNMENT_DELAY_MINUTES: z.coerce.number().int().min(1).max(240).default(10),
+  SUPPORT_DELIVERY_DELAY_MINUTES: z.coerce.number().int().min(1).max(240).default(45),
 });
 
 const result = envSchema.safeParse(process.env);

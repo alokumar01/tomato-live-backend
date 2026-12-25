@@ -1,6 +1,6 @@
 # Tomato Live backend
 
-Tomato Live is a small JavaScript Express API plus an independently runnable BullMQ worker. It includes actor authentication, idempotent orders, signed mock payments, rider location heartbeats, asynchronous delivery offers, concurrency-safe rider assignment and SSE order tracking with a heuristic ETA. AI support remains a later phase.
+Tomato Live is a small JavaScript Express API plus an independently runnable BullMQ worker. It includes actor authentication, idempotent orders, signed mock payments, rider location heartbeats, asynchronous delivery offers, concurrency-safe rider assignment, SSE order tracking with a heuristic ETA, and Gemini backed support grounded in order tools.
 
 ## Requirements
 
@@ -57,7 +57,7 @@ curl -X POST http://localhost:3000/api/orders \
 
 `GET /api/orders/:id` is available to the owning customer, responsible restaurant, assigned rider, or admin. `POST /api/orders/:id/status` accepts `{ "status": "ACCEPTED|READY|PICKED_UP|DELIVERED|CANCELLED" }`. The responsible restaurant accepts only after P4 marks payment successful. Before pickup, the customer, restaurant, or admin may cancel; cancellation does not perform a refund.
 
-The health, actor, order, payment webhook, rider location, rider offer and order tracking endpoints are implemented. `/docs` and AI support remain pending later phases.
+The health, actor, order, payment webhook, rider location, rider offer, order tracking and AI support endpoints are implemented. `/docs` remains pending.
 
 ## Mock payment webhook
 
@@ -66,7 +66,7 @@ Set `PAYMENT_WEBHOOK_SECRET` in `.env`; for the competition deployment it must b
 After creating an order, run:
 
 ```sh
-pnpm run payment:mock -- <order-uuid> 12.50
+pnpm run payment:mock <order-uuid> 12.50
 ```
 
 The script reads `API_BASE_URL` and `PAYMENT_WEBHOOK_SECRET` from `.env`, signs the exact JSON string it sends, and prints the HTTP response. Payment success changes `payment_status` but leaves `status` as `PLACED`; the restaurant still accepts the order separately. A payment for a cancelled order returns 409 and is not stored. This mock has no refund flow, so manual resolution would be required.
@@ -105,6 +105,23 @@ curl -N "$API_BASE_URL/api/orders/$ORDER_ID/track" \
 
 Native browser `EventSource` does not let callers set a custom Authorization header. Use curl or a browser streaming `fetch` client for this header-based endpoint. Tokens are not put in query strings.
 
+## AI order support
+
+`POST /api/support/ask` requires a customer JWT who owns the order or an admin JWT. The JSON body is `{ "order_id": "<uuid>", "question": "Where is my order?" }`. Ownership is checked before any provider request. The server exposes three read-only Gemini function tools: `get_order_status`, `get_tracking_info`, and `classify_delay`. Tool arguments are empty, so model generated text cannot select a different order or access a database query. The API returns an `answer`, machine-readable `facts`, `tools_used`, `model_tools_called` and a `mode` field. `model_tools_called` records only function calls actually requested by Gemini.
+
+Set `GEMINI_API_KEY` in the ignored `.env` file to enable Gemini. The default model is `gemini-3.5-flash-lite`; `GEMINI_REQUEST_TIMEOUT_MS` defaults to 15000. Without a key, or when Gemini fails or returns invalid tool calls, the endpoint returns a clearly labeled `deterministic_fallback` based on the same server-side facts. It never labels that fallback as an AI answer. Do not commit the key.
+
+Delay classification uses persisted timestamps and offer state. Defaults are 20 minutes in ACCEPTED preparation, 10 minutes READY without an assigned rider, and 45 minutes PICKED_UP. These are configurable with `SUPPORT_PREPARATION_DELAY_MINUTES`, `SUPPORT_ASSIGNMENT_DELAY_MINUTES`, and `SUPPORT_DELIVERY_DELAY_MINUTES`. The result is an operational threshold classification, not a promised delivery time or proof of a cause such as traffic.
+
+```sh
+curl -X POST http://localhost:3000/api/support/ask \
+  -H "Authorization: Bearer $CUSTOMER_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"order_id":"<owned-order-uuid>","question":"Where is my order and why is it delayed?"}'
+```
+
+Gemini receives the customer's question and only the order facts requested by the allowed tool calls. Do not include secrets or unnecessary personal information in support questions. This implementation does not need RAG or a vector database: order and tracking facts are already structured and fetched from PostgreSQL and Redis on demand.
+
 The API publishes small notifications on Redis channel `tracking:updates`. Each API process uses one dedicated subscriber and an in-memory set of its active streams. Notifications identify an order or rider; that process refreshes snapshots only for matching streams. A shared 15-second timer sends SSE keepalives and refreshes active snapshots, which also catches missed Pub/Sub messages and rider heartbeat expiry. Pub/Sub is not durable, so a reconnect always reads current authoritative state.
 
 ETA uses Haversine distance, average speed `ETA_AVERAGE_SPEED_KMH` (25 km/h default) and `ETA_ROAD_DISTANCE_MULTIPLIER` (1.3 default). Before pickup it estimates rider-to-restaurant plus restaurant-to-customer distance; after pickup it estimates rider-to-customer distance. These are simple assumptions, not route directions: traffic, actual roads, weather, speed changes and the rider's other active deliveries are not modeled. Delivered orders have ETA zero; cancelled, unassigned, offline and unavailable-location orders have null ETA.
@@ -133,7 +150,7 @@ ORDER=$(curl -sS -X POST "$API_BASE_URL/api/orders" \
   -H 'Content-Type: application/json' \
   -d "{\"restaurant_id\":\"$RESTAURANT_ID\",\"total\":18.25,\"delivery_lat\":31.26,\"delivery_lng\":75.71}")
 ORDER_ID=$(printf '%s' "$ORDER" | jq -r '.id')
-pnpm payment:mock -- "$ORDER_ID" 18.25
+pnpm run payment:mock "$ORDER_ID" 18.25
 
 # 3. Restaurant accepts the paid order and marks it READY. The worker creates an offer.
 curl -sS -X POST "$API_BASE_URL/api/orders/$ORDER_ID/status" \

@@ -8,6 +8,7 @@ import { createOrderRouter } from './modules/orders/order.routes.js';
 import { createPaymentRouter } from './modules/payments/payment.routes.js';
 import { createRiderRouter } from './modules/riders/rider.routes.js';
 import { createTrackingRouter } from './modules/tracking/tracking.routes.js';
+import { createSupportRouter } from './modules/support/support.routes.js';
 
 export function createApp(dependencies, options = {}) {
   const app = express();
@@ -35,6 +36,14 @@ export function createApp(dependencies, options = {}) {
   app.use('/api/payments', createPaymentRouter(dependencies.prisma, dependencies.publishTracking));
   app.use('/api/riders', createRiderRouter(dependencies.prisma, dependencies.redis, dependencies.publishTracking));
   app.use('/api/orders', createTrackingRouter(dependencies.prisma, dependencies.redis, dependencies.trackingHub));
+  app.use('/api/support', createSupportRouter({
+    ...dependencies,
+    supportThresholds: dependencies.supportThresholds ?? {
+      preparation: env.SUPPORT_PREPARATION_DELAY_MINUTES,
+      assignment: env.SUPPORT_ASSIGNMENT_DELAY_MINUTES,
+      delivery: env.SUPPORT_DELIVERY_DELAY_MINUTES,
+    },
+  }));
   app.use((_request, _response, next) => next(new HttpError(404, 'NOT_FOUND', 'Not found')));
   app.use((error, request, response, next) => {
     if (!(error?.status >= 400 && error?.status < 500)) {

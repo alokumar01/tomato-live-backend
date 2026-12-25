@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Tomato Live API
   version: 0.1.0
-  description: Implemented P0-P8 endpoints. AI support remains a later phase.
+  description: Implemented P0-P9 endpoints. API documentation hosting remains a later phase.
 servers:
   - url: http://localhost:3000
 paths:
@@ -162,6 +162,48 @@ paths:
         '403': { description: Caller is not the customer or an administrator for this order }
         '404': { description: Order was not found }
         '503': { description: Tracking service is unavailable before stream setup }
+  /api/support/ask:
+    post:
+      summary: Ask an authorized question about an order using grounded read-only support tools
+      description: |
+        Requires a customer JWT that owns the order or an admin JWT. Ownership is checked before any provider call. The backend binds tools to this order; tool arguments are empty and cannot select another order. Tools are `get_order_status`, `get_tracking_info`, and `classify_delay`. Gemini 3.5 Flash-Lite is the default provider. Provider errors and missing credentials return a clearly labeled deterministic fallback. Delay thresholds are configurable defaults of 20 minutes after ACCEPTED, 10 minutes for READY without a rider, and 45 minutes after pickup. These are operational thresholds, not promised delivery times or proof of a cause.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [order_id, question]
+              properties:
+                order_id: { type: string, format: uuid }
+                question: { type: string, minLength: 3, maxLength: 500 }
+      responses:
+        '200':
+          description: Grounded support answer or explicitly labeled deterministic fallback
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [order_id, answer, mode, facts, tools_used, model_tools_called]
+                properties:
+                  order_id: { type: string, format: uuid }
+                  answer: { type: string }
+                  mode: { type: string, enum: [gemini_function_calling, deterministic_fallback] }
+                  fallback_reason: { type: string, enum: [api_key_missing, timeout, provider_unavailable] }
+                  facts: { type: object, description: Values returned by the allowlisted support tools }
+                  tools_used:
+                    type: array
+                    items: { type: string, enum: [get_order_status, get_tracking_info, classify_delay] }
+                  model_tools_called:
+                    type: array
+                    description: Exact function names returned by Gemini; empty during deterministic fallback.
+                    items: { type: string, enum: [get_order_status, get_tracking_info, classify_delay] }
+        '400': { description: Invalid order ID or question }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Caller is not the order customer or an admin }
+        '404': { description: Order was not found }
   /api/payments/webhook:
     post:
       summary: Verify and process a mock payment success event

@@ -67,4 +67,10 @@ Snapshot location states distinguish `live`, `offline`, `unassigned`, `unavailab
 - `pnpm dev:worker` — worker with Node watcher
 - `pnpm test` — integration suite against configured PostgreSQL and Redis
 
-AI support remains a future phase. This phase does not implement mobile notifications, refunds, route batching, or a deployment topology.
+## P9 order support
+
+`POST /api/support/ask` validates a customer or admin JWT, verifies order ownership, and then runs a bounded Gemini function-calling loop. The three allowlisted read functions are `get_order_status`, `get_tracking_info`, and `classify_delay`. They receive no model-controlled order ID or SQL; the backend binds every execution to the already-authorized request order. PostgreSQL supplies lifecycle and delivery-offer records; the P8 tracking snapshot combines PostgreSQL with Redis location and heartbeat data. The answer includes those facts separately so clients can inspect the source values.
+
+The provider has a 15-second default request timeout and at most three executed tool calls. Missing credentials, timeout, provider errors, invalid calls or unusable output produce an explicitly labeled deterministic fallback. Delay thresholds default to 20 minutes for ACCEPTED preparation, 10 minutes for READY with no rider, and 45 minutes after pickup. They are operational heuristics, not promises or verified causal explanations. Gemini is instructed to treat user content as untrusted and to avoid claims unsupported by tools; tools are read-only and no direct model-to-database access exists. This structured lookup does not need retrieval augmentation or a vector store.
+
+This phase does not implement mobile notifications, refunds, route batching, or a deployment topology.
