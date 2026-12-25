@@ -15,10 +15,13 @@ export async function listRiderOffersHandler(prisma, request, response) {
   response.json(await listRiderOffers(prisma, riderId));
 }
 
-export async function acceptRiderOfferHandler(prisma, redis, request, response) {
+export async function acceptRiderOfferHandler(prisma, redis, publishTracking, request, response) {
   const riderId = validateRiderPath(request, request.actor);
   const offerId = riderIdSchema.safeParse(request.params.offerId);
   if (!offerId.success) throw new HttpError(400, 'VALIDATION_ERROR', 'Offer ID is invalid');
   const result = await acceptOffer(prisma, redis, riderId, offerId.data);
+  if (publishTracking && !result.duplicate) {
+    await publishTracking({ type: 'rider.assigned', orderId: result.order.id, riderId });
+  }
   response.json({ accepted: result.accepted, duplicate: result.duplicate, order: serializeOrder(result.order) });
 }

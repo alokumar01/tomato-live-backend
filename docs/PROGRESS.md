@@ -1,6 +1,6 @@
 # Progress
 
-Current phase: P6/P7 implemented; human review pending. Stop before P8.
+Current phase: P8 implemented; human review pending. Stop before P9.
 
 ## P0 — Foundation (2026-12-24)
 
@@ -64,4 +64,14 @@ P4 was approved as the baseline for P5.
 - Human verification: pending. No commit, push or deployment performed.
 - Known limitation: reconciliation is a bounded periodic scan, not a transactional outbox. It recovers queue gaps when the worker is running again, with up to the configured interval plus batch delay. No worker/API process supervisor is included.
 
-Stop here for developer review before P8.
+## P8 — SSE live tracking and ETA (2026-12-25)
+
+- Added authenticated `GET /api/orders/:id/track`. The customer owner or an admin may subscribe; authorization finishes before SSE headers are flushed. Streams receive tracking snapshots and named location, assignment, order, payment and terminal events.
+- Added one dedicated Redis Pub/Sub subscriber per API process on `tracking:updates` and one process-wide active-stream set/timer. Successful rider location, assignment, order and payment writes publish best-effort notifications. Relevant streams reload authoritative PostgreSQL order/payment data and Redis location/heartbeat. Fifteen-second refresh and keepalive recover missed Pub/Sub messages and reflect rider heartbeat expiry.
+- Added reusable snapshot and Haversine ETA functions. ETA defaults are 25 km/h average speed and a 1.3 road-distance multiplier. READY estimates rider-to-restaurant plus restaurant-to-customer; PICKED_UP estimates rider-to-customer. Offline, missing, unavailable and unassigned data produce explicit statuses and nullable coordinates/ETA. Delivered sends ETA zero without coordinates; cancellation sends null ETA without coordinates. Terminal streams close.
+- Added eight real PostgreSQL/Redis SSE tests, including two independent API hubs, authorization, assignment/location/status/payment notifications, unrelated-rider filtering, reconnection, heartbeat expiry, terminal closure, graceful hub shutdown, Redis-unavailable handling and ETA calculations.
+- Updated README manual lifecycle steps, OpenAPI, architecture and private SSE learning notes.
+- Verification: frozen pnpm install, Prisma validation and migration status passed; all JavaScript files passed `node --check`; OpenAPI YAML parsing, Compose config, `git diff --check`, and private-folder ignore/untracked checks passed. Full `pnpm test` passed 62 tests across 7 files, including eight tracking tests. A standalone `pnpm start` smoke check connected the tracking subscriber, returned HTTP 200 from `/health`, and shut down on SIGINT.
+- Human verification: pending. No commit, push or deployment performed.
+
+Stop here for developer review before P9.

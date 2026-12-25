@@ -1,6 +1,6 @@
 # Tomato Live backend
 
-Tomato Live is a small JavaScript Express API plus an independently runnable BullMQ worker. It includes actor authentication, idempotent orders, signed mock payments, rider location heartbeats, asynchronous delivery offers and concurrency-safe rider assignment. Tracking/SSE and AI support remain later phases.
+Tomato Live is a small JavaScript Express API plus an independently runnable BullMQ worker. It includes actor authentication, idempotent orders, signed mock payments, rider location heartbeats, asynchronous delivery offers, concurrency-safe rider assignment and SSE order tracking with a heuristic ETA. AI support remains a later phase.
 
 ## Requirements
 
@@ -57,7 +57,7 @@ curl -X POST http://localhost:3000/api/orders \
 
 `GET /api/orders/:id` is available to the owning customer, responsible restaurant, assigned rider, or admin. `POST /api/orders/:id/status` accepts `{ "status": "ACCEPTED|READY|PICKED_UP|DELIVERED|CANCELLED" }`. The responsible restaurant accepts only after P4 marks payment successful. Before pickup, the customer, restaurant, or admin may cancel; cancellation does not perform a refund.
 
-The health, actor, order, payment webhook, rider location and rider offer endpoints are implemented. `/docs`, tracking and AI endpoints remain pending later phases.
+The health, actor, order, payment webhook, rider location, rider offer and order tracking endpoints are implemented. `/docs` and AI support remain pending later phases.
 
 ## Mock payment webhook
 
@@ -91,3 +91,79 @@ curl -X POST "http://localhost:3000/api/riders/$RIDER_ID/offers/$OFFER_ID/accept
 ```
 
 The API and worker share PostgreSQL and Redis configuration. BullMQ keeps a bounded recent job history. Reconciliation checks up to 100 READY orders and 100 expired offers per pass, then continues on later passes if more remain.
+
+## Live tracking and ETA
+
+`GET /api/orders/:id/track` streams events for the owning customer or an admin. Authentication uses `Authorization: Bearer ...`. The first event is `tracking.snapshot` for an active order; a terminal order immediately sends `order.terminal`. Later events are `tracking.location`, `rider.assigned`, `order.status`, `order.payment`, or `order.terminal`. Each event's `data` is the current tracking snapshot. A delivered or cancelled order sends one `order.terminal` snapshot and closes the stream. A disconnected client can reconnect to get a fresh snapshot.
+
+The snapshot includes order/payment status, rider ID and online state, `location_status` (`live`, `offline`, `unassigned`, `unavailable`, or `terminal`), nullable coordinates with an epoch-millisecond `last_seen`, and nullable ETA seconds/minutes. It reads status from PostgreSQL and current GPS/heartbeat from Redis. The format is this project's documented proposal; the supplied competition brief specifies the endpoint but no exact snapshot fields.
+
+```sh
+curl -N "$API_BASE_URL/api/orders/$ORDER_ID/track" \
+  -H "Authorization: Bearer $CUSTOMER_TOKEN"
+```
+
+Native browser `EventSource` does not let callers set a custom Authorization header. Use curl or a browser streaming `fetch` client for this header-based endpoint. Tokens are not put in query strings.
+
+The API publishes small notifications on Redis channel `tracking:updates`. Each API process uses one dedicated subscriber and an in-memory set of its active streams. Notifications identify an order or rider; that process refreshes snapshots only for matching streams. A shared 15-second timer sends SSE keepalives and refreshes active snapshots, which also catches missed Pub/Sub messages and rider heartbeat expiry. Pub/Sub is not durable, so a reconnect always reads current authoritative state.
+
+ETA uses Haversine distance, average speed `ETA_AVERAGE_SPEED_KMH` (25 km/h default) and `ETA_ROAD_DISTANCE_MULTIPLIER` (1.3 default). Before pickup it estimates rider-to-restaurant plus restaurant-to-customer distance; after pickup it estimates rider-to-customer distance. These are simple assumptions, not route directions: traffic, actual roads, weather, speed changes and the rider's other active deliveries are not modeled. Delivered orders have ETA zero; cancelled, unassigned, offline and unavailable-location orders have null ETA.
+
+### Manual tracking lifecycle
+
+Start the API (`pnpm dev`) and dispatch worker (`pnpm worker`) in separate terminals. Set `ENABLE_EVAL_ENDPOINTS=true` in `.env` for local actor setup and export the local API base URL. Then, with `jq` installed:
+
+```sh
+export API_BASE_URL=http://localhost:3000
+
+# 1. Create one nearby customer, restaurant and online rider. Keep the returned tokens private.
+ACTORS=$(curl -sS -X POST "$API_BASE_URL/api/eval/actors" \
+  -H 'Content-Type: application/json' \
+  -d '{"customers":1,"restaurants":1,"riders":1,"rider_capacity":2,"near":{"lat":31.25,"lng":75.70}}')
+CUSTOMER_ID=$(printf '%s' "$ACTORS" | jq -r '.customers[0].id')
+CUSTOMER_TOKEN=$(printf '%s' "$ACTORS" | jq -r '.customers[0].token')
+RESTAURANT_ID=$(printf '%s' "$ACTORS" | jq -r '.restaurants[0].id')
+RESTAURANT_TOKEN=$(printf '%s' "$ACTORS" | jq -r '.restaurants[0].token')
+RIDER_ID=$(printf '%s' "$ACTORS" | jq -r '.riders[0].id')
+RIDER_TOKEN=$(printf '%s' "$ACTORS" | jq -r '.riders[0].token')
+
+# 2. Create an order and process its signed mock payment.
+ORDER=$(curl -sS -X POST "$API_BASE_URL/api/orders" \
+  -H "Authorization: Bearer $CUSTOMER_TOKEN" -H 'Idempotency-Key: p8-manual-001' \
+  -H 'Content-Type: application/json' \
+  -d "{\"restaurant_id\":\"$RESTAURANT_ID\",\"total\":18.25,\"delivery_lat\":31.26,\"delivery_lng\":75.71}")
+ORDER_ID=$(printf '%s' "$ORDER" | jq -r '.id')
+pnpm payment:mock -- "$ORDER_ID" 18.25
+
+# 3. Restaurant accepts the paid order and marks it READY. The worker creates an offer.
+curl -sS -X POST "$API_BASE_URL/api/orders/$ORDER_ID/status" \
+  -H "Authorization: Bearer $RESTAURANT_TOKEN" -H 'Content-Type: application/json' -d '{"status":"ACCEPTED"}'
+curl -sS -X POST "$API_BASE_URL/api/orders/$ORDER_ID/status" \
+  -H "Authorization: Bearer $RESTAURANT_TOKEN" -H 'Content-Type: application/json' -d '{"status":"READY"}'
+
+# 4. In a separate terminal, open the customer stream before accepting the offer.
+curl -N "$API_BASE_URL/api/orders/$ORDER_ID/track" -H "Authorization: Bearer $CUSTOMER_TOKEN"
+
+# 5. Retrieve and accept the rider's offer.
+OFFER_ID=null
+for attempt in $(seq 1 30); do
+  OFFERS=$(curl -sS "$API_BASE_URL/api/riders/$RIDER_ID/offers" -H "Authorization: Bearer $RIDER_TOKEN")
+  OFFER_ID=$(printf '%s' "$OFFERS" | jq -r '.offers[0].offer_id // "null"')
+  [ "$OFFER_ID" != null ] && break
+  sleep 1
+done
+test "$OFFER_ID" != null || { echo 'No rider offer appeared'; exit 1; }
+curl -sS -X POST "$API_BASE_URL/api/riders/$RIDER_ID/offers/$OFFER_ID/accept" -H "Authorization: Bearer $RIDER_TOKEN"
+
+# 6. Send location pings, then move the order through pickup and delivery.
+curl -sS -X POST "$API_BASE_URL/api/riders/$RIDER_ID/location" -H "Authorization: Bearer $RIDER_TOKEN" \
+  -H 'Content-Type: application/json' -d '{"lat":31.251,"lng":75.701}'
+curl -sS -X POST "$API_BASE_URL/api/orders/$ORDER_ID/status" -H "Authorization: Bearer $RIDER_TOKEN" \
+  -H 'Content-Type: application/json' -d '{"status":"PICKED_UP"}'
+curl -sS -X POST "$API_BASE_URL/api/riders/$RIDER_ID/location" -H "Authorization: Bearer $RIDER_TOKEN" \
+  -H 'Content-Type: application/json' -d '{"lat":31.255,"lng":75.705}'
+curl -sS -X POST "$API_BASE_URL/api/orders/$ORDER_ID/status" -H "Authorization: Bearer $RIDER_TOKEN" \
+  -H 'Content-Type: application/json' -d '{"status":"DELIVERED"}'
+```
+
+The evaluator actor route must be enabled in `.env` for this local sequence. In deployment, keep it disabled unless the evaluator requires it. Run the SSE curl separately so it stays open while the other requests execute.

@@ -14,6 +14,9 @@ const envSchema = z.object({
   RIDER_SEARCH_RADIUS_KM: z.coerce.number().positive().max(100).default(5),
   DISPATCH_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(5),
   DISPATCH_RECONCILE_INTERVAL_MS: z.coerce.number().int().min(1_000).max(300_000).default(5_000),
+  ETA_AVERAGE_SPEED_KMH: z.coerce.number().positive().max(150).default(25),
+  ETA_ROAD_DISTANCE_MULTIPLIER: z.coerce.number().min(1).max(3).default(1.3),
+  TRACKING_REFRESH_INTERVAL_MS: z.coerce.number().int().min(1_000).max(300_000).default(15_000),
 });
 
 const result = envSchema.safeParse(process.env);

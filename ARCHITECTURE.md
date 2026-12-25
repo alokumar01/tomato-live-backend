@@ -14,6 +14,12 @@ flowchart LR
   Rider[Rider offer API] --> API
   API -->|lock and accept atomically| PG
   Worker -->|delayed expiry jobs| Q
+  Rider -->|location write| Geo
+  API -->|publish tracking notification| PubSub[(Redis Pub/Sub)]
+  PG --> API
+  Geo --> API
+  PubSub -->|one subscriber per API process| API
+  API -->|SSE snapshot stream| Customer[Authorized customer]
 ```
 
 ## Data model
@@ -46,6 +52,14 @@ Late acceptance queries PostgreSQL `clock_timestamp()` after locks and compares 
 
 The database-to-queue recovery is deliberately periodic rather than a separate event bus/outbox table. It recovers missed enqueue calls after worker restart, but is not an immediate notification guarantee. Reconciliation batches are capped at 100 orders and 100 offers each pass.
 
+## P8 live tracking and ETA
+
+`GET /api/orders/:id/track` requires a bearer JWT and allows only the customer on that order or an admin. Authentication and ownership checks finish before SSE headers are sent. Each API process has one dedicated Redis subscriber on `tracking:updates` and an in-memory set of active streams. Rider location, assignment, order status and payment handlers publish small best-effort notifications after their authoritative writes succeed. A process refreshes only streams matching the notified order or rider, then rereads order/payment state from PostgreSQL and location/heartbeat from Redis.
+
+Every stream receives an initial snapshot. One process-wide 15-second timer sends keepalive comments and refreshes active snapshots to cover missed Pub/Sub messages and heartbeat expiration. Redis Pub/Sub has no replay; reconnecting clients receive current state. Disconnected streams are removed, and delivered/cancelled orders send a final `order.terminal` snapshot without coordinates and close.
+
+Snapshot location states distinguish `live`, `offline`, `unassigned`, `unavailable` (Redis read failed) and `terminal`. ETA is a deterministic Haversine estimate using 25 km/h average speed and a 1.3 road-distance multiplier by default. READY estimates rider-to-restaurant plus restaurant-to-customer; PICKED_UP estimates rider-to-customer. The value is a heuristic and does not model traffic, actual road networks, speed variation or multiple active deliveries. `ETA_AVERAGE_SPEED_KMH`, `ETA_ROAD_DISTANCE_MULTIPLIER` and `TRACKING_REFRESH_INTERVAL_MS` are configurable.
+
 ## Operational commands
 
 - `pnpm dev` — API with Node watcher
@@ -53,4 +67,4 @@ The database-to-queue recovery is deliberately periodic rather than a separate e
 - `pnpm dev:worker` — worker with Node watcher
 - `pnpm test` — integration suite against configured PostgreSQL and Redis
 
-SSE tracking and AI support remain future phases. This phase does not implement mobile notifications, refunds, route batching, or a deployment topology.
+AI support remains a future phase. This phase does not implement mobile notifications, refunds, route batching, or a deployment topology.

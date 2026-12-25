@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Tomato Live API
   version: 0.1.0
-  description: Implemented P0-P7 endpoints. Tracking and support endpoints will be added in later phases.
+  description: Implemented P0-P8 endpoints. AI support remains a later phase.
 servers:
   - url: http://localhost:3000
 paths:
@@ -130,6 +130,38 @@ paths:
         '403': { description: Caller is not allowed to apply this transition }
         '404': { description: Order was not found }
         '409': { description: Illegal transition, unpaid order or concurrent state change }
+  /api/orders/{id}/track:
+    get:
+      summary: Stream authorized order tracking snapshots using Server-Sent Events
+      description: |
+        Requires `Authorization: Bearer <JWT>`. The order's customer or an ADMIN may subscribe. Authorization errors are returned as ordinary JSON before the stream opens. Every `data` field is a current tracking snapshot containing `order_id`, `status`, `payment_status`, nullable `rider_id`, nullable `rider_online`, `location_status`, nullable `location`, nullable `eta_seconds`, nullable `eta_minutes`, and `updated_at`.
+
+        Event names are `tracking.snapshot` (initial and periodic recovery snapshot), `tracking.location`, `rider.assigned`, `order.status`, `order.payment`, `order.terminal` and `tracking.error`. A terminal order sends `order.terminal` immediately, without coordinates, then closes. A 15 second process-wide timer sends keepalive comments and refreshes snapshots. Redis Pub/Sub channel `tracking:updates` notifies API processes, but is not durable; reconnects receive current state.
+
+        Native browser EventSource cannot set a custom Authorization header. Use curl with `-N` or a streaming fetch client.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Persistent SSE stream; each event data payload is a TrackingSnapshot JSON object
+          headers:
+            Cache-Control: { schema: { type: string }, example: 'no-cache, no-transform' }
+            X-Accel-Buffering: { schema: { type: string }, example: 'no' }
+          content:
+            text/event-stream:
+              schema: { type: string }
+              example: |-
+                event: tracking.snapshot
+                data: {"order_id":"order-id","status":"PICKED_UP","payment_status":"SUCCEEDED","rider_id":"rider-id","rider_online":true,"location_status":"live","location":{"lat":31.25,"lng":75.7,"last_seen":1798200000000},"eta_seconds":480,"eta_minutes":8,"updated_at":"2026-12-25T12:00:00.000Z"}
+        '400': { description: Invalid order ID }
+        '401': { description: Missing or invalid bearer token; JSON error before streaming }
+        '403': { description: Caller is not the customer or an administrator for this order }
+        '404': { description: Order was not found }
+        '503': { description: Tracking service is unavailable before stream setup }
   /api/payments/webhook:
     post:
       summary: Verify and process a mock payment success event
@@ -257,6 +289,27 @@ components:
       scheme: bearer
       bearerFormat: JWT
   schemas:
+    TrackingSnapshot:
+      type: object
+      required: [order_id, status, payment_status, rider_id, rider_online, location_status, location, eta_seconds, eta_minutes, updated_at]
+      properties:
+        order_id: { type: string, format: uuid }
+        status: { type: string, enum: [PLACED, ACCEPTED, READY, PICKED_UP, DELIVERED, CANCELLED] }
+        payment_status: { type: string, enum: [PENDING, SUCCEEDED] }
+        rider_id: { type: string, format: uuid, nullable: true }
+        rider_online: { type: boolean, nullable: true }
+        location_status: { type: string, enum: [live, offline, unassigned, unavailable, terminal] }
+        location:
+          type: object
+          nullable: true
+          required: [lat, lng, last_seen]
+          properties:
+            lat: { type: number }
+            lng: { type: number }
+            last_seen: { type: integer, format: int64, nullable: true, description: Unix timestamp in milliseconds }
+        eta_seconds: { type: integer, minimum: 0, nullable: true }
+        eta_minutes: { type: integer, minimum: 0, nullable: true }
+        updated_at: { type: string, format: date-time }
     Order:
       type: object
       required: [id, customer_id, restaurant_id, status, payment_status, total, delivery_lat, delivery_lng]

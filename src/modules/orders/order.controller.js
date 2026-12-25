@@ -23,10 +23,10 @@ export async function getOrderHandler(prisma, request, response) {
   response.json(await getOrder(prisma, parsedId.data, request.actor));
 }
 
-export async function updateOrderStatusHandler(prisma, queue, request, response) {
+export async function updateOrderStatusHandler(prisma, queue, publishTracking, request, response) {
   const parsedId = orderIdSchema.safeParse(request.params.id);
   if (!parsedId.success) throw validationError(parsedId.error.issues);
   const parsedBody = updateOrderStatusSchema.safeParse(request.body);
   if (!parsedBody.success) throw validationError(parsedBody.error.issues);
-  response.json(await updateOrderStatus(prisma, parsedId.data, parsedBody.data.status, request.actor, queue));
+  response.json(await updateOrderStatus(prisma, parsedId.data, parsedBody.data.status, request.actor, queue, publishTracking));
 }

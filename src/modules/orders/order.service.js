@@ -114,7 +114,7 @@ const transitions = {
   DELIVERED: { from: 'PICKED_UP', timestamp: 'deliveredAt' },
 };
 
-export async function updateOrderStatus(prisma, orderId, targetStatus, actor, queue) {
+export async function updateOrderStatus(prisma, orderId, targetStatus, actor, queue, publishTracking) {
   const updated = await prisma.$transaction(async (tx) => {
     await lockOrder(tx, orderId);
     const order = await tx.order.findUnique({ where: { id: orderId } });
@@ -158,5 +158,6 @@ export async function updateOrderStatus(prisma, orderId, targetStatus, actor, qu
     const queueError = await scheduleDispatch(queue, updated.id);
     if (queueError?.error) logger.warn({ orderId: updated.id, err: queueError.error }, 'Dispatch enqueue failed; reconciliation will retry');
   }
+  if (publishTracking) await publishTracking({ type: 'order.status', orderId: updated.id, status: updated.status });
   return serializeOrder(updated);
 }

@@ -7,6 +7,7 @@ import { logger } from './logger.js';
 import { createOrderRouter } from './modules/orders/order.routes.js';
 import { createPaymentRouter } from './modules/payments/payment.routes.js';
 import { createRiderRouter } from './modules/riders/rider.routes.js';
+import { createTrackingRouter } from './modules/tracking/tracking.routes.js';
 
 export function createApp(dependencies, options = {}) {
   const app = express();
@@ -30,9 +31,10 @@ export function createApp(dependencies, options = {}) {
 
   app.use('/api/auth', createAuthRouter(dependencies.prisma));
   app.use('/api/eval', createEvalRouter(dependencies.prisma, dependencies.redis, options.enableEvalEndpoints ?? env.ENABLE_EVAL_ENDPOINTS));
-  app.use('/api/orders', createOrderRouter(dependencies.prisma, dependencies.dispatchQueue));
-  app.use('/api/payments', createPaymentRouter(dependencies.prisma));
-  app.use('/api/riders', createRiderRouter(dependencies.prisma, dependencies.redis));
+  app.use('/api/orders', createOrderRouter(dependencies.prisma, dependencies.dispatchQueue, dependencies.publishTracking));
+  app.use('/api/payments', createPaymentRouter(dependencies.prisma, dependencies.publishTracking));
+  app.use('/api/riders', createRiderRouter(dependencies.prisma, dependencies.redis, dependencies.publishTracking));
+  app.use('/api/orders', createTrackingRouter(dependencies.prisma, dependencies.redis, dependencies.trackingHub));
   app.use((_request, _response, next) => next(new HttpError(404, 'NOT_FOUND', 'Not found')));
   app.use((error, request, response, next) => {
     if (!(error?.status >= 400 && error?.status < 500)) {
