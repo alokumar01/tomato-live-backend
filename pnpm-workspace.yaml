@@ -2,6 +2,7 @@ packages:
   - .
 
 allowBuilds:
+  '@scarf/scarf': false
   protobufjs: true
   msgpackr-extract: true
   '@prisma/client': true

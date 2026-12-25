@@ -1,4 +1,6 @@
 import express from 'express';
+import { fileURLToPath } from 'node:url';
+import swaggerUi from 'swagger-ui-express';
 import { env } from './config/env.js';
 import { handleError, HttpError } from './errors.js';
 import { createAuthRouter } from './routes/auth.js';
@@ -9,6 +11,8 @@ import { createPaymentRouter } from './modules/payments/payment.routes.js';
 import { createRiderRouter } from './modules/riders/rider.routes.js';
 import { createTrackingRouter } from './modules/tracking/tracking.routes.js';
 import { createSupportRouter } from './modules/support/support.routes.js';
+
+const openApiFile = fileURLToPath(new URL('../docs/openapi.yaml', import.meta.url));
 
 export function createApp(dependencies, options = {}) {
   const app = express();
@@ -29,6 +33,13 @@ export function createApp(dependencies, options = {}) {
       },
     });
   });
+
+  app.get('/docs/openapi.yaml', (_request, response) => {
+    response.type('application/yaml').sendFile(openApiFile);
+  });
+  app.use('/docs', swaggerUi.serve, swaggerUi.setup(null, {
+    swaggerOptions: { url: '/docs/openapi.yaml' },
+  }));
 
   app.use('/api/auth', createAuthRouter(dependencies.prisma));
   app.use('/api/eval', createEvalRouter(dependencies.prisma, dependencies.redis, options.enableEvalEndpoints ?? env.ENABLE_EVAL_ENDPOINTS));

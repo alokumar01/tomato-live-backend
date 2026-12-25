@@ -16,7 +16,7 @@ const publishTracking = (notification) => publishTrackingUpdate(redis, notificat
 const supportProvider = createGeminiProvider({ apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL, timeoutMs: env.GEMINI_REQUEST_TIMEOUT_MS });
 const app = createApp({ prisma, redis, dispatchQueue, trackingHub, publishTracking, supportProvider });
 const server = createServer(app);
-server.listen(env.PORT, () => logger.info({ port: env.PORT }, 'Tomato Live API listening'));
+server.listen(env.PORT, '0.0.0.0', () => logger.info({ port: env.PORT }, 'Tomato Live API listening'));
 
 let shuttingDown = false;
 async function shutdown(signal) {

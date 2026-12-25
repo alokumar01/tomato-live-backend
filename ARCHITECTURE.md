@@ -22,6 +22,22 @@ flowchart LR
   API -->|SSE snapshot stream| Customer[Authorized customer]
 ```
 
+## Production deployment
+
+```mermaid
+flowchart LR
+  Internet[HTTPS clients] --> Caddy[Caddy on EC2 :80/:443]
+  Caddy --> API[Express API container :3000]
+  API -->|pooled PostgreSQL| PPG[(Prisma Postgres Cloud)]
+  API --> Redis[(Private Redis container)]
+  Worker[BullMQ worker container] -->|pooled PostgreSQL| PPG
+  Worker --> Redis
+  Caddy --- Volumes[(Caddy certificate/config volumes)]
+  Redis --- RVol[(Redis AOF volume)]
+```
+
+Docker Compose restarts API, worker, Redis and Caddy. Only Caddy publishes host ports; PostgreSQL is external and Redis/API ports stay inside the Compose network. Prisma CLI uses `DIRECT_URL` for migrations while application traffic uses pooled `DATABASE_URL`.
+
 ## Data model
 
 `User` has a role; `Restaurant` and `Rider` profiles reuse the user ID. `Order` stores status, payment status, restaurant/customer, optional assigned rider and lifecycle timestamps. `Rider.capacity` and `Rider.activeAssignments` are PostgreSQL values. `DeliveryOffer` records one rider's offer, its status and its deadline. Partial unique indexes enforce at most one `PENDING` and one `ACCEPTED` offer per order. An accepted offer is the assignment record; the order's `assignedRiderId` remains the current assigned-rider reference.
@@ -74,3 +90,13 @@ Snapshot location states distinguish `live`, `offline`, `unassigned`, `unavailab
 The provider has a 15-second default request timeout and at most three executed tool calls. Missing credentials, timeout, provider errors, invalid calls or unusable output produce an explicitly labeled deterministic fallback. Delay thresholds default to 20 minutes for ACCEPTED preparation, 10 minutes for READY with no rider, and 45 minutes after pickup. They are operational heuristics, not promises or verified causal explanations. Gemini is instructed to treat user content as untrusted and to avoid claims unsupported by tools; tools are read-only and no direct model-to-database access exists. This structured lookup does not need retrieval augmentation or a vector store.
 
 This phase does not implement mobile notifications, refunds, route batching, or a deployment topology.
+
+## P11 API docs and deployment shape
+
+`docs/openapi.yaml` is the one API contract source. `swagger-ui-express` serves its default UI from `/docs/`; the UI loads the YAML from `/docs/openapi.yaml`. `/docs` redirects to `/docs/` so Swagger UI's relative CSS and JavaScript URLs resolve correctly. No OpenAPI code generator or YAML runtime parser is needed.
+
+The Dockerfile targets Node 24 LTS and pins pnpm 12.28.0. It generates Prisma Client, then prunes test-only dependencies. Prisma CLI remains a production dependency because deployments use it for `prisma migrate deploy`. The resulting image is shared: `node src/server.js` runs the API and `node src/worker.js` runs BullMQ separately.
+
+The local `docker-compose.yml` keeps PostgreSQL and Redis on a private container network and binds their host ports to loopback. The separate `compose.prod.yaml` omits PostgreSQL, keeps Redis private with AOF persistence and `noeviction`, and puts Caddy in front of the API. The Caddy reverse proxy uses low-latency flushing for SSE. `GET /health` reports PostgreSQL and Redis availability; it does not verify Gemini or prove that the worker is consuming jobs.
+
+`DATABASE_URL` is the Prisma Postgres pooled endpoint for API and worker queries. `DIRECT_URL` is the matching direct connection used by Prisma CLI migrations. The evaluator actor route must be enabled for competition evaluation because it is unauthenticated by design. Redis AOF and Docker volumes do not replace database backup/recovery planning.

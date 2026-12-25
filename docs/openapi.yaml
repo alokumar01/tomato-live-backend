@@ -2,16 +2,26 @@ openapi: 3.0.3
 info:
   title: Tomato Live API
   version: 0.1.0
-  description: Implemented P0-P9 endpoints. API documentation hosting remains a later phase.
+  description: Tomato Live backend API, including order lifecycle, rider dispatch, tracking and grounded support. Errors use the shared ApiErrorResponse shape.
 servers:
-  - url: http://localhost:3000
+  - url: /
 paths:
   /health:
     get:
       summary: Check API and dependency health
       responses:
-        '200': { description: PostgreSQL and Redis are available }
-        '503': { description: One or more dependencies are unavailable }
+        '200':
+          description: PostgreSQL and Redis are available
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HealthResponse' }
+              example: { status: ok, checks: { postgres: ok, redis: ok } }
+        '503':
+          description: One or more dependencies are unavailable
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HealthResponse' }
+        default: { $ref: '#/components/responses/ApiErrorResponse' }
   /api/auth/login:
     post:
       summary: Log in with an email and password
@@ -26,9 +36,17 @@ paths:
                 email: { type: string, format: email }
                 password: { type: string, minLength: 1 }
       responses:
-        '200': { description: Signed JWT and actor identity }
+        '200':
+          description: Signed JWT and actor identity
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoginResponse' }
+              example:
+                token: <signed-jwt>
+                actor: { id: 19bf2c62-31bb-4fd6-8d7f-d1a20ca53d7a, role: CUSTOMER }
         '400': { description: Invalid request }
         '401': { description: Invalid credentials }
+        default: { $ref: '#/components/responses/ApiErrorResponse' }
   /api/eval/actors:
     post:
       summary: Create evaluator actors when explicitly enabled
@@ -52,9 +70,18 @@ paths:
                     lng: { type: number, minimum: -180, maximum: 180 }
                 rider_capacity: { type: integer, minimum: 1, maximum: 20 }
       responses:
-        '201': { description: Actors, signed JWTs and rider capacity }
+        '201':
+          description: Evaluator actors and signed tokens with the exact evaluator field names
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EvaluatorActorsResponse' }
+              example:
+                riders: [{ id: 19bf2c62-31bb-4fd6-8d7f-d1a20ca53d7a, token: <rider-jwt>, capacity: 2 }]
+                restaurants: [{ id: 2e5030bb-fce9-4be4-96fd-160d77aa1b2c, token: <restaurant-jwt> }]
+                customers: [{ id: 55a16e0e-e263-42f2-b51c-4694a9f4f3b4, token: <customer-jwt> }]
         '400': { description: Invalid request }
         '404': { description: Evaluation endpoint disabled }
+        default: { $ref: '#/components/responses/ApiErrorResponse' }
   /api/orders:
     post:
       summary: Create an order idempotently
@@ -77,13 +104,23 @@ paths:
                 total: { type: number, minimum: 0.01, maximum: 99999999.99, multipleOf: 0.01 }
                 delivery_lat: { type: number, minimum: -90, maximum: 90 }
                 delivery_lng: { type: number, minimum: -180, maximum: 180 }
+            example: { restaurant_id: 2e5030bb-fce9-4be4-96fd-160d77aa1b2c, total: 18.25, delivery_lat: 31.26, delivery_lng: 75.71 }
       responses:
-        '201': { description: New order created }
-        '200': { description: Equivalent request replayed; returns current order representation }
+        '201':
+          description: New order created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '200':
+          description: Equivalent request replayed; returns current order representation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
         '400': { description: Missing idempotency key or invalid request }
         '403': { description: Caller is not a customer }
         '404': { description: Restaurant was not found }
         '409': { description: Idempotency key reused with a different payload }
+        default: { $ref: '#/components/responses/ApiErrorResponse' }
   /api/orders/{id}:
     get:
       summary: Read an order when authorized
@@ -101,9 +138,11 @@ paths:
               schema: { $ref: '#/components/schemas/Order' }
         '403': { description: Caller is not an authorized actor for this order }
         '404': { description: Order was not found }
+        default: { $ref: '#/components/responses/ApiErrorResponse' }
   /api/orders/{id}/status:
     post:
       summary: Apply a legal order state transition or cancel before pickup
+      description: The responsible restaurant can set ACCEPTED or READY; the assigned rider can set PICKED_UP or DELIVERED. Customers, the responsible restaurant, or admins may cancel before pickup. ACCEPTED requires succeeded payment.
       security: [{ bearerAuth: [] }]
       parameters:
         - in: path
@@ -120,6 +159,7 @@ paths:
               required: [status]
               properties:
                 status: { type: string, enum: [ACCEPTED, READY, PICKED_UP, DELIVERED, CANCELLED] }
+            example: { status: READY }
       responses:
         '200':
           description: Updated order
@@ -129,7 +169,8 @@ paths:
         '400': { description: Invalid request }
         '403': { description: Caller is not allowed to apply this transition }
         '404': { description: Order was not found }
-        '409': { description: Illegal transition, unpaid order or concurrent state change }
+        '409': { description: 'Illegal transition, unpaid order or concurrent state change' }
+        default: { $ref: '#/components/responses/ApiErrorResponse' }
   /api/orders/{id}/track:
     get:
       summary: Stream authorized order tracking snapshots using Server-Sent Events
@@ -162,6 +203,7 @@ paths:
         '403': { description: Caller is not the customer or an administrator for this order }
         '404': { description: Order was not found }
         '503': { description: Tracking service is unavailable before stream setup }
+        default: { $ref: '#/components/responses/ApiErrorResponse' }
   /api/support/ask:
     post:
       summary: Ask an authorized question about an order using grounded read-only support tools
@@ -179,31 +221,28 @@ paths:
               properties:
                 order_id: { type: string, format: uuid }
                 question: { type: string, minLength: 3, maxLength: 500 }
+            example: { order_id: 19bf2c62-31bb-4fd6-8d7f-d1a20ca53d7a, question: 'Where is my order?' }
       responses:
         '200':
           description: Grounded support answer or explicitly labeled deterministic fallback
           content:
             application/json:
-              schema:
-                type: object
-                required: [order_id, answer, mode, facts, tools_used, model_tools_called]
-                properties:
-                  order_id: { type: string, format: uuid }
-                  answer: { type: string }
-                  mode: { type: string, enum: [gemini_function_calling, deterministic_fallback] }
-                  fallback_reason: { type: string, enum: [api_key_missing, timeout, provider_unavailable] }
-                  facts: { type: object, description: Values returned by the allowlisted support tools }
-                  tools_used:
-                    type: array
-                    items: { type: string, enum: [get_order_status, get_tracking_info, classify_delay] }
-                  model_tools_called:
-                    type: array
-                    description: Exact function names returned by Gemini; empty during deterministic fallback.
-                    items: { type: string, enum: [get_order_status, get_tracking_info, classify_delay] }
+              schema: { $ref: '#/components/schemas/SupportResponse' }
+              example:
+                order_id: 19bf2c62-31bb-4fd6-8d7f-d1a20ca53d7a
+                answer: The order is picked up and on the way. The current ETA is about 4 minutes.
+                mode: gemini_function_calling
+                facts:
+                  get_order_status: { status: PICKED_UP, payment_status: SUCCEEDED, assigned_rider: true }
+                  get_tracking_info: { status: PICKED_UP, rider_assigned: true, rider_online: true, location_status: live, location: { lat: 31.252, lng: 75.702, last_seen: 1798220000000 }, eta_minutes: 4, updated_at: '2026-12-26T10:00:00Z' }
+                  classify_delay: { classification: no_known_delay, reason: Delivery is within the configured in-progress threshold, age_minutes: 2 }
+                tools_used: [get_order_status, get_tracking_info, classify_delay]
+                model_tools_called: [get_order_status, get_tracking_info, classify_delay]
         '400': { description: Invalid order ID or question }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Caller is not the order customer or an admin }
         '404': { description: Order was not found }
+        default: { $ref: '#/components/responses/ApiErrorResponse' }
   /api/payments/webhook:
     post:
       summary: Verify and process a mock payment success event
@@ -231,13 +270,23 @@ paths:
                   properties:
                     order_id: { type: string, format: uuid }
                     amount: { type: number, minimum: 0.01, maximum: 99999999.99, multipleOf: 0.01 }
+            example:
+              id: evt_001
+              type: payment.succeeded
+              data: { order_id: 19bf2c62-31bb-4fd6-8d7f-d1a20ca53d7a, amount: 18.25 }
       responses:
-        '200': { description: Event processed or identical duplicate acknowledged }
+        '200':
+          description: Event processed or identical duplicate acknowledged
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentWebhookResponse' }
+              example: { received: true, duplicate: false, already_paid: false }
         '400': { description: Invalid signed JSON payload }
-        '401': { description: Missing, malformed, stale or invalid signature }
+        '401': { description: 'Missing, malformed, stale or invalid signature' }
         '404': { description: Order was not found }
-        '409': { description: Amount mismatch, conflicting event ID or cancelled order }
+        '409': { description: 'Amount mismatch, conflicting event ID or cancelled order' }
         '413': { description: Request body exceeds 16 KiB }
+        default: { $ref: '#/components/responses/ApiErrorResponse' }
   /api/riders/{id}/location:
     post:
       summary: Store the authenticated rider's latest location and refresh online presence
@@ -258,6 +307,7 @@ paths:
               properties:
                 lat: { type: number, minimum: -85.05112878, maximum: 85.05112878 }
                 lng: { type: number, minimum: -180, maximum: 180 }
+            example: { lat: 31.252, lng: 75.702 }
       responses:
         '200':
           description: Location stored and heartbeat refreshed
@@ -276,6 +326,7 @@ paths:
         '401': { description: Missing or invalid bearer token }
         '403': { description: Caller is not this rider }
         '503': { description: Redis location service unavailable }
+        default: { $ref: '#/components/responses/ApiErrorResponse' }
   /api/riders/{id}/offers:
     get:
       summary: List actionable pending offers for the authenticated rider
@@ -304,6 +355,7 @@ paths:
                         order_id: { type: string, format: uuid }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Caller is not this rider }
+        default: { $ref: '#/components/responses/ApiErrorResponse' }
   /api/riders/{id}/offers/{offerId}/accept:
     post:
       summary: Accept an unexpired delivery offer
@@ -319,18 +371,184 @@ paths:
           required: true
           schema: { type: string, format: uuid }
       responses:
-        '200': { description: Offer accepted, or prior successful acceptance replayed }
+        '200':
+          description: Offer accepted, or prior successful acceptance replayed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OfferAcceptanceResponse' }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Caller does not own the rider or offer }
         '404': { description: Offer was not found }
-        '409': { description: Rider is offline, offer expired or is no longer actionable, order is ineligible, or capacity is full }
+        '409': { description: 'Rider is offline, offer expired or is no longer actionable, order is ineligible, or capacity is full' }
+        default: { $ref: '#/components/responses/ApiErrorResponse' }
+  /docs:
+    get:
+      summary: Interactive Swagger UI for this API
+      responses:
+        '200': { description: Swagger UI HTML page, content: { text/html: { schema: { type: string } } } }
+  /docs/openapi.yaml:
+    get:
+      summary: Download the OpenAPI YAML loaded by Swagger UI
+      responses:
+        '200': { description: OpenAPI 3.0 YAML document, content: { application/yaml: { schema: { type: string } } } }
 components:
+  responses:
+    ApiErrorResponse:
+      description: Standard JSON error response; details are included for validation issues.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiErrorResponse' }
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
       bearerFormat: JWT
   schemas:
+    HealthResponse:
+      type: object
+      required: [status, checks]
+      properties:
+        status: { type: string, enum: [ok, unavailable] }
+        checks:
+          type: object
+          required: [postgres, redis]
+          properties:
+            postgres: { type: string, enum: [ok, error] }
+            redis: { type: string, enum: [ok, error] }
+    ApiErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string, example: VALIDATION_ERROR }
+            message: { type: string, example: Request body is invalid }
+            details:
+              type: array
+              items:
+                type: object
+                required: [path, message]
+                properties:
+                  path:
+                    type: array
+                    items: { oneOf: [{ type: string }, { type: integer }] }
+                  message: { type: string }
+    LoginResponse:
+      type: object
+      required: [token, actor]
+      properties:
+        token: { type: string, description: Signed bearer JWT }
+        actor:
+          type: object
+          required: [id, role]
+          properties:
+            id: { type: string, format: uuid }
+            role: { type: string, enum: [CUSTOMER, RESTAURANT, RIDER, ADMIN] }
+    EvaluatorActorsResponse:
+      type: object
+      required: [riders, restaurants, customers]
+      properties:
+        riders:
+          type: array
+          items:
+            type: object
+            required: [id, token, capacity]
+            properties:
+              id: { type: string, format: uuid }
+              token: { type: string }
+              capacity: { type: integer }
+        restaurants:
+          type: array
+          items:
+            type: object
+            required: [id, token]
+            properties:
+              id: { type: string, format: uuid }
+              token: { type: string }
+        customers:
+          type: array
+          items:
+            type: object
+            required: [id, token]
+            properties:
+              id: { type: string, format: uuid }
+              token: { type: string }
+    PaymentWebhookResponse:
+      type: object
+      required: [received, duplicate, already_paid]
+      properties:
+        received: { type: boolean }
+        duplicate: { type: boolean }
+        already_paid: { type: boolean }
+    OfferAcceptanceResponse:
+      type: object
+      required: [accepted, duplicate, order]
+      properties:
+        accepted: { type: boolean }
+        duplicate: { type: boolean }
+        order: { $ref: '#/components/schemas/Order' }
+    SupportResponse:
+      type: object
+      required: [order_id, answer, mode, facts, tools_used, model_tools_called]
+      properties:
+        order_id: { type: string, format: uuid }
+        answer: { type: string }
+        mode: { type: string, enum: [gemini_function_calling, deterministic_fallback] }
+        fallback_reason: { type: string, enum: [api_key_missing, timeout, provider_unavailable] }
+        facts: { $ref: '#/components/schemas/SupportFacts' }
+        tools_used:
+          type: array
+          items: { type: string, enum: [get_order_status, get_tracking_info, classify_delay] }
+        model_tools_called:
+          type: array
+          description: Exact function names returned by Gemini; empty during deterministic fallback.
+          items: { type: string, enum: [get_order_status, get_tracking_info, classify_delay] }
+    SupportFacts:
+      type: object
+      required: [get_order_status, get_tracking_info, classify_delay]
+      properties:
+        get_order_status:
+          type: object
+          required: [status, payment_status, assigned_rider, created_at, accepted_at, ready_at, picked_up_at, delivered_at, updated_at]
+          properties:
+            status: { type: string, enum: [PLACED, ACCEPTED, READY, PICKED_UP, DELIVERED, CANCELLED] }
+            payment_status: { type: string, enum: [PENDING, SUCCEEDED] }
+            assigned_rider: { type: boolean }
+            created_at: { type: string, format: date-time }
+            accepted_at: { type: string, format: date-time, nullable: true }
+            ready_at: { type: string, format: date-time, nullable: true }
+            picked_up_at: { type: string, format: date-time, nullable: true }
+            delivered_at: { type: string, format: date-time, nullable: true }
+            updated_at: { type: string, format: date-time }
+        get_tracking_info:
+          type: object
+          required: [status, rider_assigned, rider_online, location_status, location, eta_minutes, updated_at]
+          properties:
+            status: { type: string, enum: [PLACED, ACCEPTED, READY, PICKED_UP, DELIVERED, CANCELLED] }
+            rider_assigned: { type: boolean }
+            rider_online: { type: boolean, nullable: true }
+            location_status: { type: string, enum: [live, offline, unassigned, unavailable, terminal] }
+            location:
+              type: object
+              nullable: true
+              required: [lat, lng, last_seen]
+              properties:
+                lat: { type: number }
+                lng: { type: number }
+                last_seen: { type: integer, format: int64, nullable: true }
+            eta_minutes: { type: integer, minimum: 0, nullable: true }
+            updated_at: { type: string, format: date-time }
+        classify_delay:
+          type: object
+          required: [classification, reason, age_minutes]
+          properties:
+            classification:
+              type: string
+              enum: [payment_pending, restaurant_preparation_delay, no_known_delay, rider_offer_pending, dispatch_offer_expired, rider_assignment_delay, rider_offline, delivery_in_progress_over_threshold, terminal, unknown]
+            reason: { type: string }
+            age_minutes: { type: integer, minimum: 0, nullable: true }
     TrackingSnapshot:
       type: object
       required: [order_id, status, payment_status, rider_id, rider_online, location_status, location, eta_seconds, eta_minutes, updated_at]
