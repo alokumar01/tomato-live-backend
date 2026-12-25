@@ -10,8 +10,7 @@ One phase at a time. Every phase ends with actual test results, developer review
 | P3 Orders | Dec 22 | Implemented exact endpoints; legal transitions; concurrent same-key creation yields one order; conflicting key rejected; unpaid accept rejected; awaiting review |
 | P4 Payments | Dec 22 | Implemented raw-body HMAC; amount/order validation; timestamp; forged/stale/duplicate cases; atomic update; awaiting review |
 | P5 Locations | Dec 23 | Implemented valid coordinates, rider ownership, GEO search, heartbeat 60s and stale rider filtering; awaiting review |
-| P6 Dispatch | Dec 24 | READY schedules durable async work; nearest eligible rider; offers endpoint; delayed expiry; no-rider retry; idempotent jobs |
-| P7 Acceptance | Dec 24 | Atomic assignment and capacity; late accept fails; expiry/accept race safe; capacity release once; concurrent tests |
+| P6/P7 Dispatch and acceptance | Dec 24–25 | Implemented READY async dispatch, BullMQ worker, nearest eligible rider, evaluator offers endpoint, 30-second delayed expiry, reconciliation, transactional assignment/capacity, late-accept rejection and lifecycle capacity release; awaiting human review |
 | P8 Tracking | Dec 25 | Authorized SSE initial snapshot, status/GPS events, ETA updates, disconnect cleanup |
 | P9 AI | Dec 25 | Real LLM tool calls, read-only authorized tools, grounded answers, delay classification, provider failure handling |
 | P10 Tests/simulator | Dec 26 | 200 orders/100 moving riders simulator; 300-order/100-rider load scenario; invariant checks; actual results |

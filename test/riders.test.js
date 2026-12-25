@@ -57,14 +57,14 @@ afterAll(async () => {
 describe('rider locations and Redis heartbeat', () => {
   it('stores an authenticated rider location and updates one GEO member', async () => {
     const rider = await createRider();
-    const before = await redis.zcard(riderLocationsKey);
     const first = await postLocation(rider, rider.id, { lat: 31.25, lng: 75.7 });
     const second = await postLocation(rider, rider.id, { lat: 31.26, lng: 75.71 });
 
     expect(first.status).toBe(200);
     expect(first.body).toMatchObject({ rider_id: rider.id, online: true, lat: 31.25, lng: 75.7 });
     expect(second.status).toBe(200);
-    expect(await redis.zcard(riderLocationsKey)).toBe(before + 1);
+    // Other Vitest files can write to this shared Redis set concurrently; assert this rider's member instead of global cardinality.
+    expect(await redis.zscore(riderLocationsKey, rider.id)).not.toBeNull();
     const stored = await getRiderLocation(redis, rider.id);
     expect(stored).toMatchObject({ riderId: rider.id, online: true });
     expect(stored.latitude).toBeCloseTo(31.26, 4);

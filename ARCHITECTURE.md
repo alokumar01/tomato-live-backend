@@ -1,49 +1,56 @@
 # Architecture
 
-Tomato Live is a single JavaScript Express service. PostgreSQL is the source of truth for durable records. Redis is available for later GPS, heartbeat, Pub/Sub and BullMQ work. Local services run through Docker Compose.
+Tomato Live is one JavaScript repository with an Express API process and a separately runnable BullMQ worker. PostgreSQL is authoritative for actors, orders, payment events, delivery offers, rider assignments and capacity. Redis stores rider GEO/heartbeat data and BullMQ jobs.
 
 ```mermaid
-flowchart TD
-  A[Express API] --> P[(PostgreSQL)]
-  A --> R[(Redis)]
-  A --> J[JWT auth]
-  A -. later .-> Q[BullMQ dispatch worker]
-  A -. later .-> S[SSE tracking]
-  A -. later .-> L[Read-only AI support]
+flowchart LR
+  Restaurant[Restaurant API request] --> API[Express API]
+  API -->|commit READY| PG[(PostgreSQL)]
+  API -->|enqueue dispatch| Q[(Redis / BullMQ)]
+  Worker[Dispatch worker] --> Q
+  Worker -->|read order, offers, capacity| PG
+  Worker -->|nearby online riders| Geo[(Redis GEO + heartbeat)]
+  Worker -->|persist offer and reserve slot| PG
+  Rider[Rider offer API] --> API
+  API -->|lock and accept atomically| PG
+  Worker -->|delayed expiry jobs| Q
 ```
 
-## Implemented P1 data model
+## Data model
 
-`User` stores email, optional password hash, role and timestamps. `Restaurant` and `Rider` are one-to-one profiles whose primary key is also a foreign key to `User.id`. The profile ID therefore equals the user's actor ID, JWT subject and the ID returned by the evaluator endpoint. Customers and admins need no separate profile in this phase.
+`User` has a role; `Restaurant` and `Rider` profiles reuse the user ID. `Order` stores status, payment status, restaurant/customer, optional assigned rider and lifecycle timestamps. `Rider.capacity` and `Rider.activeAssignments` are PostgreSQL values. `DeliveryOffer` records one rider's offer, its status and its deadline. Partial unique indexes enforce at most one `PENDING` and one `ACCEPTED` offer per order. An accepted offer is the assignment record; the order's `assignedRiderId` remains the current assigned-rider reference.
 
-Roles are `CUSTOMER`, `RESTAURANT`, `RIDER` and `ADMIN`. Rider capacity and active assignment count are persisted. Database constraints enforce positive capacity, nonnegative active assignments, active assignments not exceeding capacity, and valid restaurant coordinates. GPS and heartbeat are not persisted in this schema; the later location phase will use Redis.
+## P1/P2 authentication
 
-## Implemented P2 request flow
+`POST /api/auth/login` validates an email/password, compares bcrypt, then returns an HS256 JWT. Middleware checks signature, expiry, role and resource ownership. The evaluator actor route is disabled unless `ENABLE_EVAL_ENDPOINTS=true`.
 
-`POST /api/auth/login` validates the body, finds the unique email, compares the password with bcrypt, and signs an HS256 JWT. Middleware verifies the signature and expiry, then checks role and ownership where used. The evaluator endpoint is a deliberate exception: when enabled by `ENABLE_EVAL_ENDPOINTS`, it can create actors without a bearer token. It creates rows in one PostgreSQL transaction and returns tokens without logging them.
+## P3/P4 order and payment
 
-## Implemented P3 order flow
+Order creation requires a customer JWT and `Idempotency-Key`. PostgreSQL's unique `(customerId, idempotencyKey)` index is the concurrency guard; an identical replay returns the existing order and a conflicting payload returns 409. Restaurant acceptance requires `paymentStatus = SUCCEEDED`. The payment webhook checks HMAC over exact raw bytes, timestamp and event ID, then records the payment event and changes payment state in one transaction.
 
-`POST /api/orders` requires a customer JWT and an `Idempotency-Key`. PostgreSQL stores the order, exact two-decimal `Decimal` total, separate order/payment states, lifecycle timestamps and a SHA-256 fingerprint of normalized fields. A unique `(customerId, idempotencyKey)` index scopes keys to customers. Concurrent creates race on that index; the loser loads the winning row and returns it only when fingerprints match.
+## P5 locations
 
-Order status updates use `updateMany` with the expected current status in the `WHERE` clause. The database changes one row at most; a zero count means another request won or the state no longer matches. Restaurant acceptance also filters for `paymentStatus = SUCCEEDED`. This phase stores READY and its timestamp but does not enqueue dispatch. Payment can only be marked successful by the P4 webhook; tests set that field directly as a fixture.
+Rider pings update one GEO member and a 60-second heartbeat in Redis. Nearby search is ascending by distance and filters out heartbeat-expired riders. Rider capacity is never read from Redis.
 
-Cancellation is allowed to the owning customer, responsible restaurant or admin while status is PLACED, ACCEPTED or READY. It is not a refund. Later dispatch must cancel pending offers and release capacity when applicable.
+## P6/P7 dispatch and assignment
 
-## Implemented P4 payment webhook
+The restaurant's READY request commits in PostgreSQL first. The API then enqueues `dispatch-order` and returns without searching riders. If enqueueing fails, the worker's bounded periodic reconciliation finds READY, unassigned orders without a live pending offer and republishes them. BullMQ uses five attempts with exponential backoff and bounded job retention. Worker concurrency is configurable; PostgreSQL locks make multiple workers safe.
 
-Express mounts a 16 KiB `express.raw` parser on `/api/payments/webhook` before the general JSON parser. The controller verifies `X-Signature: t=<unix seconds>,v1=<hex>` over the exact `t + '.' + raw bytes`, rejects timestamps outside 300 seconds, and only then parses and validates the event. No JWT is used on this provider callback.
+The worker loads the restaurant location, searches online riders within `RIDER_SEARCH_RADIUS_KM` (default 5 km, at most 100 results), then checks each candidate against PostgreSQL capacity. Pending, unexpired offers reserve slots. It creates one offer that expires 30 seconds later and adds a delayed `expire-offer` job. Riders not already offered are tried first after expiry; earlier riders enter the candidate set again after a 60-second cooldown. If no rider is eligible, PostgreSQL stores a retry deadline with exponential delays from 30 seconds up to five minutes. Reconciliation respects that deadline, so it does not bypass the backoff with a rapid retry loop.
 
-`PaymentEvent.providerEventId` is unique. In one Prisma transaction, the service records the event and conditionally changes a non-cancelled PENDING order to SUCCEEDED. A matching duplicate is acknowledged with 200; conflicting reuse returns 409. A separate new event for an already-paid order is recorded with `already_paid: true` but does not update the order again. Restaurant acceptance remains a separate order request. Cancelled orders return 409 and the event is not stored; the mock has no refund or reconciliation operation, so such a captured payment needs manual resolution.
+Offer acceptance checks Redis online status before opening a database transaction. Redis is a freshness hint and may change immediately after the check. The transaction locks rows in a consistent order: order, then rider. It rechecks offer ownership/status/deadline, order READY/payment/assignment, and current capacity, then assigns the rider and accepts the offer. A repeated successful accept returns the existing assignment without incrementing capacity. PostgreSQL's partial indexes add protection against duplicate offers.
 
-## Implemented P5 rider location
+Capacity is `activeAssignments + count(unexpired pending offers) <= capacity`. Assignment acceptance does not add a second reservation: the pending reservation becomes one active assignment in the same transaction. A rider row lock serializes competing orders for that rider. Order locks serialize competing offers/acceptances/cancellation for one order. Delivery and eligible cancellation lock the order before the rider and decrement active assignments once.
 
-`POST /api/riders/:id/location` requires a RIDER token whose actor ID matches the URL. One Redis GEO set, `riders:locations`, stores each rider ID as one member at longitude/latitude. A Redis transaction also writes `rider:<id>:last-seen` and refreshes `rider:<id>:heartbeat` with a 60 second expiry. GPS pings do not create PostgreSQL history.
+Late acceptance queries PostgreSQL `clock_timestamp()` after locks and compares it to persisted `expiresAt`. The offer is marked expired and HTTP 409 is returned even if the delayed BullMQ job has not run. Expiry workers follow the same order-then-rider lock order, recheck state and deadline, and are idempotent.
 
-`findNearbyOnlineRiders` runs an ascending `GEOSEARCH` within the configured radius (5 km by default), then pipelines heartbeat and last-seen checks for all spatial candidates. It does not apply a small candidate count before filtering offline riders. Expired riders remain in the GEO set, so every nearby result must pass the heartbeat check. `getRiderLocation` returns null coordinates while offline but retains the last-seen timestamp.
+The database-to-queue recovery is deliberately periodic rather than a separate event bus/outbox table. It recovers missed enqueue calls after worker restart, but is not an immediate notification guarantee. Reconciliation batches are capped at 100 orders and 100 offers each pass.
 
-Evaluator-created riders are initialized at the supplied `near` coordinates and become online for 60 seconds. If Redis initialization fails, the request returns 503 instead of reporting successful readiness; PostgreSQL actors already committed before the Redis call remain persisted and are not online. The evaluator can retry by creating new actors. Dispatch has not been implemented.
+## Operational commands
 
-## Later design proposals
+- `pnpm dev` — API with Node watcher
+- `pnpm worker` — dispatch worker
+- `pnpm dev:worker` — worker with Node watcher
+- `pnpm test` — integration suite against configured PostgreSQL and Redis
 
-Dispatch, SSE and AI remain future phases. Dispatch must run in a worker, not in an HTTP request. PostgreSQL owns orders, payments, offers, assignment and capacity. Redis holds latest rider location and heartbeat. Any DB-to-queue gap needs durable reconciliation before final submission. These remain design requirements for later phases, not current behavior.
+SSE tracking and AI support remain future phases. This phase does not implement mobile notifications, refunds, route batching, or a deployment topology.

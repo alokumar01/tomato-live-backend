@@ -103,6 +103,7 @@ export async function findNearbyOnlineRiders(redis, latitude, longitude, radiusK
       'FROMLONLAT', longitude, latitude,
       'BYRADIUS', radiusKm, 'km',
       'ASC', 'WITHDIST',
+      'COUNT', 100,
     );
   } catch {
     throw redisUnavailable();

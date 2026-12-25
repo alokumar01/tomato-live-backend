@@ -12,6 +12,8 @@ const envSchema = z.object({
   PAYMENT_WEBHOOK_SECRET: z.string().min(16),
   API_BASE_URL: z.string().url().default('http://localhost:3000'),
   RIDER_SEARCH_RADIUS_KM: z.coerce.number().positive().max(100).default(5),
+  DISPATCH_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(5),
+  DISPATCH_RECONCILE_INTERVAL_MS: z.coerce.number().int().min(1_000).max(300_000).default(5_000),
 });
 
 const result = envSchema.safeParse(process.env);

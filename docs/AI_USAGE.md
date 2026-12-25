@@ -38,3 +38,10 @@ For each Codex session record date, phase, task/prompt summary, generated or cha
 - AI-generated/changed: rider service/controller/schema/routes; evaluator Redis initialization and environment radius; Redis integration tests; OpenAPI, architecture, README, progress, plan and AI log; private Redis and related learning notes.
 - Verification: `pnpm test` passed all 42 tests; six P5 tests used the local real Redis container and PostgreSQL. Frozen install, migration status, Prisma generation, JavaScript syntax, OpenAPI YAML, Compose config and `git diff --check` passed. No P5 database migration was needed.
 - Human verification: pending.
+
+## 2026-12-25 — P6/P7
+
+- Task: add BullMQ dispatch and expiry worker, minimal offer persistence, exact rider offer endpoints, transactional capacity-safe acceptance, lifecycle release, reconciliation, tests, public docs and private learning notes.
+- AI-generated/changed: BullMQ dependency/lockfile; dispatch queue, service, worker, worker entry point and environment config; offer controller/routes; order lifecycle integration; Prisma schema and three additive migrations; integration tests; README, OpenAPI, architecture, progress and this log; private `aalok/bullmq.md`, `aalok/dispatch.md`, `aalok/concurrency.md` and learning index; integration test serialization for shared PostgreSQL/Redis.
+- Verification: frozen pnpm install passed after explicitly allowing BullMQ's optional `msgpackr-extract` build; schema validated; additive migrations applied without resetting data; migration status clean; Prisma client generated; full `pnpm test` passed 54 tests (12 dispatch tests); JavaScript syntax, OpenAPI YAML, Compose config, `git diff --check`, and private-folder ignore/untracked checks passed. An initial suite run exposed shared-resource parallelism in a Redis cardinality assertion and a foreign-key cleanup race; integration files now run serially and that assertion checks its own rider member. Human verification: pending.
+- Human verification: pending.

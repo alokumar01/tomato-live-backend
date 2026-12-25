@@ -4,8 +4,10 @@ import { env } from './config/env.js';
 import { prisma } from './db.js';
 import { logger } from './logger.js';
 import { redis } from './redis.js';
+import { createDispatchQueue } from './queues/dispatch.queue.js';
 
-const app = createApp({ prisma, redis });
+const { queue: dispatchQueue, connection: dispatchQueueConnection } = createDispatchQueue(env.REDIS_URL);
+const app = createApp({ prisma, redis, dispatchQueue });
 const server = createServer(app);
 
 await redis.connect();
@@ -18,7 +20,7 @@ async function shutdown(signal) {
   logger.info({ signal }, 'Shutting down');
   server.close(async (error) => {
     if (error) logger.error({ err: error }, 'HTTP server close failed');
-    await Promise.allSettled([prisma.$disconnect(), redis.quit()]);
+    await Promise.allSettled([dispatchQueue.close(), dispatchQueueConnection.quit(), prisma.$disconnect(), redis.quit()]);
     process.exit(error ? 1 : 0);
   });
 }

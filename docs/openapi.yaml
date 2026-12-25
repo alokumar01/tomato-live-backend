@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Tomato Live API
   version: 0.1.0
-  description: Implemented P0-P3 endpoints. Additional competition endpoints will be added in later phases.
+  description: Implemented P0-P7 endpoints. Tracking and support endpoints will be added in later phases.
 servers:
   - url: http://localhost:3000
 paths:
@@ -202,6 +202,54 @@ paths:
         '401': { description: Missing or invalid bearer token }
         '403': { description: Caller is not this rider }
         '503': { description: Redis location service unavailable }
+  /api/riders/{id}/offers:
+    get:
+      summary: List actionable pending offers for the authenticated rider
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Pending, unexpired offers for this rider
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [offers]
+                properties:
+                  offers:
+                    type: array
+                    items:
+                      type: object
+                      required: [offer_id, order_id]
+                      properties:
+                        offer_id: { type: string, format: uuid }
+                        order_id: { type: string, format: uuid }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Caller is not this rider }
+  /api/riders/{id}/offers/{offerId}/accept:
+    post:
+      summary: Accept an unexpired delivery offer
+      description: The order remains READY. Repeating an already accepted offer succeeds with duplicate true without consuming another capacity slot. PostgreSQL validates ownership, eligibility, expiry and capacity inside a row-locked transaction.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+        - in: path
+          name: offerId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Offer accepted, or prior successful acceptance replayed }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Caller does not own the rider or offer }
+        '404': { description: Offer was not found }
+        '409': { description: Rider is offline, offer expired or is no longer actionable, order is ineligible, or capacity is full }
 components:
   securitySchemes:
     bearerAuth:

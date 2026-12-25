@@ -1,6 +1,6 @@
 # Progress
 
-Current phase: P5 implemented; human review pending. Stop before P6.
+Current phase: P6/P7 implemented; human review pending. Stop before P8.
 
 ## P0 — Foundation (2026-12-24)
 
@@ -53,4 +53,15 @@ P4 was approved as the baseline for P5.
 - Human verification: pending. No commit, push or deploy performed.
 - Boundaries: no Redis GEO capacity/assignment logic, BullMQ, dispatch worker, SSE or AI support.
 
-Stop here for developer review before P6.
+## P6/P7 — BullMQ dispatch and rider assignment (2026-12-25)
+
+- Added BullMQ 5.58.5 with a shared dispatch queue, separate worker entry point, configurable concurrency, bounded retries/backoff and retained job limits. READY commits before enqueue; worker reconciliation scans bounded batches of READY orders and expired offers to recover missed queue publication. Persisted retry deadlines back off no-rider matching from 30 seconds to five minutes, even when reconciliation runs every five seconds.
+- Added `DeliveryOffer` and additive migrations with rider/order foreign keys, lookup indexes, and PostgreSQL partial unique indexes for one pending and one accepted offer per order.
+- Worker matching uses the existing Redis GEO/heartbeat search (5 km default, ascending distance, bounded to 100 candidates) and checks active assignments plus live offers in PostgreSQL. Offers persist a 30-second deadline and use delayed BullMQ expiry jobs. Untried riders are preferred; previously offered riders get a 60-second cooldown.
+- Added the exact rider offers endpoint and accept endpoint. Acceptance checks online freshness in Redis, then locks PostgreSQL order followed by rider, checks database time and all eligibility/capacity facts, assigns and accepts atomically. Duplicate successful acceptance is idempotent. Cancellation and delivery release active capacity in the same lock order.
+- Added 12 dispatch tests for worker-driven READY dispatch, evaluator response shape, ownership, concurrent dispatch/accept, capacity competition, expiry before worker execution, next rider/no nearby rider and retry deadline, cancellation, delivery, reconciliation recovery and accept/expiry/cancellation races. The full suite passed 54 tests after serializing integration test files that share PostgreSQL and Redis.
+- Final verification: `pnpm install --frozen-lockfile`, Prisma schema validation, migration deployment/status, client generation, `pnpm test` (54 passed), JavaScript syntax checks, OpenAPI YAML parsing, Docker Compose config, `git diff --check`, and private-folder ignore/untracked checks passed. Integration tests used local PostgreSQL, Redis and BullMQ.
+- Human verification: pending. No commit, push or deployment performed.
+- Known limitation: reconciliation is a bounded periodic scan, not a transactional outbox. It recovers queue gaps when the worker is running again, with up to the configured interval plus batch delay. No worker/API process supervisor is included.
+
+Stop here for developer review before P8.

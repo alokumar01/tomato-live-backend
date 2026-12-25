@@ -1,6 +1,11 @@
 import { createHash } from 'node:crypto';
 import { HttpError } from '../../errors.js';
 import { normalizeOrderInput } from './order.schema.js';
+import { scheduleDispatch } from '../dispatch/dispatch.service.js';
+import { logger } from '../../logger.js';
+
+const lockOrder = (tx, orderId) => tx.$queryRaw`SELECT "id" FROM "Order" WHERE "id" = ${orderId} FOR UPDATE`;
+const lockRider = (tx, riderId) => tx.$queryRaw`SELECT "id" FROM "Rider" WHERE "id" = ${riderId} FOR UPDATE`;
 
 function fingerprintOrder(input) {
   return createHash('sha256').update(JSON.stringify(input)).digest('hex');
@@ -109,41 +114,49 @@ const transitions = {
   DELIVERED: { from: 'PICKED_UP', timestamp: 'deliveredAt' },
 };
 
-export async function updateOrderStatus(prisma, orderId, targetStatus, actor) {
-  const order = await prisma.order.findUnique({ where: { id: orderId } });
-  if (!order) throw new HttpError(404, 'ORDER_NOT_FOUND', 'Order was not found');
+export async function updateOrderStatus(prisma, orderId, targetStatus, actor, queue) {
+  const updated = await prisma.$transaction(async (tx) => {
+    await lockOrder(tx, orderId);
+    const order = await tx.order.findUnique({ where: { id: orderId } });
+    if (!order) throw new HttpError(404, 'ORDER_NOT_FOUND', 'Order was not found');
+    checkStatusPermission(order, targetStatus, actor);
 
-  checkStatusPermission(order, targetStatus, actor);
+    let data = { status: targetStatus };
+    if (targetStatus === 'CANCELLED') {
+      if (!['PLACED', 'ACCEPTED', 'READY'].includes(order.status)) {
+        throw new HttpError(409, 'INVALID_ORDER_TRANSITION', 'This order can no longer be cancelled');
+      }
+      const offers = await tx.deliveryOffer.findMany({ where: { orderId, status: 'PENDING' }, select: { riderId: true } });
+      const riderIds = [...new Set([...offers.map((offer) => offer.riderId), ...(order.assignedRiderId ? [order.assignedRiderId] : [])])].sort();
+      for (const riderId of riderIds) await lockRider(tx, riderId);
+      await tx.deliveryOffer.updateMany({ where: { orderId, status: 'PENDING' }, data: { status: 'CANCELLED' } });
+      if (order.assignedRiderId && order.status === 'READY') {
+        await tx.rider.updateMany({ where: { id: order.assignedRiderId, activeAssignments: { gt: 0 } }, data: { activeAssignments: { decrement: 1 } } });
+      }
+      data.cancelledAt = new Date();
+    } else {
+      const transition = transitions[targetStatus];
+      if (order.status !== transition.from) {
+        throw new HttpError(409, 'INVALID_ORDER_TRANSITION', `Order cannot move from ${order.status} to ${targetStatus}`);
+      }
+      if (targetStatus === 'ACCEPTED' && order.paymentStatus !== 'SUCCEEDED') {
+        throw new HttpError(409, 'PAYMENT_REQUIRED', 'Restaurant can accept an order only after payment succeeds');
+      }
+      if (targetStatus === 'PICKED_UP' || targetStatus === 'DELIVERED') {
+        await lockRider(tx, order.assignedRiderId);
+      }
+      data[transition.timestamp] = new Date();
+      if (targetStatus === 'DELIVERED' && order.assignedRiderId) {
+        await tx.rider.updateMany({ where: { id: order.assignedRiderId, activeAssignments: { gt: 0 } }, data: { activeAssignments: { decrement: 1 } } });
+      }
+    }
 
-  let where;
-  let data = { status: targetStatus };
-  if (targetStatus === 'CANCELLED') {
-    if (!['PLACED', 'ACCEPTED', 'READY'].includes(order.status)) {
-      throw new HttpError(409, 'INVALID_ORDER_TRANSITION', 'This order can no longer be cancelled');
-    }
-    where = { id: orderId, status: order.status };
-    if (actor.role === 'CUSTOMER') where.customerId = actor.id;
-    if (actor.role === 'RESTAURANT') where.restaurantId = actor.id;
-    data.cancelledAt = new Date();
-  } else {
-    const transition = transitions[targetStatus];
-    if (order.status !== transition.from) {
-      throw new HttpError(409, 'INVALID_ORDER_TRANSITION', `Order cannot move from ${order.status} to ${targetStatus}`);
-    }
-    if (targetStatus === 'ACCEPTED' && order.paymentStatus !== 'SUCCEEDED') {
-      throw new HttpError(409, 'PAYMENT_REQUIRED', 'Restaurant can accept an order only after payment succeeds');
-    }
-    where = { id: orderId, status: transition.from };
-    if (targetStatus === 'ACCEPTED' || targetStatus === 'READY') where.restaurantId = actor.id;
-    if (targetStatus === 'PICKED_UP' || targetStatus === 'DELIVERED') where.assignedRiderId = actor.id;
-    if (targetStatus === 'ACCEPTED') where.paymentStatus = 'SUCCEEDED';
-    data[transition.timestamp] = new Date();
+    return tx.order.update({ where: { id: orderId }, data });
+  });
+
+  if (targetStatus === 'READY') {
+    const queueError = await scheduleDispatch(queue, updated.id);
+    if (queueError?.error) logger.warn({ orderId: updated.id, err: queueError.error }, 'Dispatch enqueue failed; reconciliation will retry');
   }
-
-  const result = await prisma.order.updateMany({ where, data });
-  if (result.count !== 1) {
-    throw new HttpError(409, 'ORDER_CHANGED', 'Order changed while this request was being processed');
-  }
-
-  return serializeOrder(await prisma.order.findUnique({ where: { id: orderId } }));
+  return serializeOrder(updated);
 }

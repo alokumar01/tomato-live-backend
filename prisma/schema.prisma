@@ -28,6 +28,13 @@ enum PaymentStatus {
   SUCCEEDED
 }
 
+enum DeliveryOfferStatus {
+  PENDING
+  ACCEPTED
+  EXPIRED
+  CANCELLED
+}
+
 model User {
   id             String      @id @default(uuid())
   email          String      @unique
@@ -55,46 +62,66 @@ model Restaurant {
 
 model Rider {
   // The profile ID is also its owner's user ID.
-  id                String   @id
+  id                String          @id
   capacity          Int
-  activeAssignments Int      @default(0)
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
-  user              User     @relation(fields: [id], references: [id], onDelete: Cascade)
+  activeAssignments Int             @default(0)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  user              User            @relation(fields: [id], references: [id], onDelete: Cascade)
   assignedOrders    Order[]
+  deliveryOffers    DeliveryOffer[]
 
   @@index([capacity, activeAssignments])
 }
 
 model Order {
-  id                 String        @id @default(uuid())
-  customerId         String
-  restaurantId       String
-  assignedRiderId    String?
-  status             OrderStatus   @default(PLACED)
-  paymentStatus      PaymentStatus @default(PENDING)
-  total              Decimal       @db.Decimal(10, 2)
-  deliveryLatitude   Float
-  deliveryLongitude  Float
-  idempotencyKey     String        @db.VarChar(200)
-  requestFingerprint String        @db.Char(64)
-  acceptedAt         DateTime?
-  readyAt            DateTime?
-  pickedUpAt         DateTime?
-  deliveredAt        DateTime?
-  cancelledAt        DateTime?
-  createdAt          DateTime      @default(now())
-  updatedAt          DateTime      @updatedAt
+  id                    String        @id @default(uuid())
+  customerId            String
+  restaurantId          String
+  assignedRiderId       String?
+  status                OrderStatus   @default(PLACED)
+  paymentStatus         PaymentStatus @default(PENDING)
+  total                 Decimal       @db.Decimal(10, 2)
+  deliveryLatitude      Float
+  deliveryLongitude     Float
+  idempotencyKey        String        @db.VarChar(200)
+  requestFingerprint    String        @db.Char(64)
+  acceptedAt            DateTime?
+  readyAt               DateTime?
+  pickedUpAt            DateTime?
+  deliveredAt           DateTime?
+  cancelledAt           DateTime?
+  dispatchAttemptCount  Int           @default(0)
+  dispatchNextAttemptAt DateTime?
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
 
-  customer      User           @relation("OrderCustomer", fields: [customerId], references: [id], onDelete: Restrict)
-  restaurant    Restaurant     @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
-  assignedRider Rider?         @relation(fields: [assignedRiderId], references: [id], onDelete: SetNull)
-  paymentEvents PaymentEvent[]
+  customer       User            @relation("OrderCustomer", fields: [customerId], references: [id], onDelete: Restrict)
+  restaurant     Restaurant      @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  assignedRider  Rider?          @relation(fields: [assignedRiderId], references: [id], onDelete: SetNull)
+  paymentEvents  PaymentEvent[]
+  deliveryOffers DeliveryOffer[]
 
   @@unique([customerId, idempotencyKey])
   @@index([customerId, createdAt])
   @@index([restaurantId, status, createdAt])
   @@index([assignedRiderId, status])
+  @@index([status, paymentStatus, dispatchNextAttemptAt])
+}
+
+model DeliveryOffer {
+  id         String              @id @default(uuid())
+  orderId    String
+  riderId    String
+  status     DeliveryOfferStatus @default(PENDING)
+  createdAt  DateTime            @default(now())
+  expiresAt  DateTime
+  acceptedAt DateTime?
+  order      Order               @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  rider      Rider               @relation(fields: [riderId], references: [id], onDelete: Restrict)
+
+  @@index([riderId, status, expiresAt])
+  @@index([orderId, status, expiresAt])
 }
 
 model PaymentEvent {
