@@ -19,6 +19,16 @@ export function createApp(dependencies, options = {}) {
   app.use('/api/payments/webhook', express.raw({ type: 'application/json', limit: '16kb' }));
   app.use(express.json({ limit: '100kb' }));
 
+  app.get('/', (_request, response) => {
+    response.json({
+      name: 'Tomato Live',
+      description: 'Backend API for order management, delivery dispatch, live tracking, and AI order support.',
+      version: '0.1.0',
+      documentation_url: '/docs/',
+      health_endpoint: '/health',
+    });
+  });
+
   app.get('/health', async (_request, response) => {
     const checks = await Promise.allSettled([
       dependencies.prisma.$queryRaw`SELECT 1`,

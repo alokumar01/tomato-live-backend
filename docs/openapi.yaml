@@ -6,6 +6,24 @@ info:
 servers:
   - url: /
 paths:
+  /:
+    get:
+      summary: Get public project information
+      description: Returns project details and links to public documentation and the health endpoint. No authentication is required.
+      responses:
+        '200':
+          description: Project information
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [name, description, version, documentation_url, health_endpoint]
+                properties:
+                  name: { type: string, example: Tomato Live }
+                  description: { type: string, example: 'Backend API for order management, delivery dispatch, live tracking, and AI order support.' }
+                  version: { type: string, example: 0.1.0 }
+                  documentation_url: { type: string, example: /docs/ }
+                  health_endpoint: { type: string, example: /health }
   /health:
     get:
       summary: Check API and dependency health

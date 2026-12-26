@@ -8,9 +8,15 @@ Tomato Live is a small JavaScript Express API plus an independently runnable Bul
 - Idempotent order creation, legal lifecycle transitions, and a signed mock payment webhook.
 - Rider heartbeat/location updates, asynchronous BullMQ offers, and PostgreSQL-safe capacity/assignment.
 - Authorized SSE tracking with ETA and grounded Gemini support using read-only order tools.
-- `/health`, OpenAPI at `/docs/`, production Docker image, and separate API/worker processes.
+- Public project information at `/`, health at `/health`, OpenAPI at `/docs/`, production Docker image, and separate API/worker processes.
 
-Mandatory backend functionality is implemented. The AWS deployment files are prepared; EC2, DNS, and public HTTPS deployment remain pending.
+The backend is deployed on AWS EC2 and is available over HTTPS. The live health check reports PostgreSQL and Redis connectivity. The live API, Swagger UI, and OpenAPI contract are:
+
+- API: [https://tomato.aalokkumar.dev](https://tomato.aalokkumar.dev)
+- Swagger UI: [https://tomato.aalokkumar.dev/docs/](https://tomato.aalokkumar.dev/docs/)
+- OpenAPI YAML: [https://tomato.aalokkumar.dev/docs/openapi.yaml](https://tomato.aalokkumar.dev/docs/openapi.yaml)
+
+Mandatory backend functionality is implemented. Individual production verification results and known limits are described below; this project does not claim a production load test.
 
 ## Requirements
 
@@ -30,7 +36,7 @@ pnpm run db:seed
 pnpm run dev
 ```
 
-The API listens on `http://localhost:3000` by default. `GET /health` returns HTTP 200 when PostgreSQL and Redis respond, or HTTP 503 when either check fails.
+The API listens on `http://localhost:3000` by default. `GET /` returns public project details and relative links to `/docs/` and `/health` without authentication. `GET /health` returns HTTP 200 when PostgreSQL and Redis respond, or HTTP 503 when either check fails.
 
 Run the dispatch worker in a second terminal:
 
@@ -84,7 +90,7 @@ The health, actor, order, payment webhook, rider location, rider offer, order tr
 
 ## API documentation
 
-Open `http://localhost:3000/docs/` to browse the full OpenAPI contract. The UI loads the same [`docs/openapi.yaml`](docs/openapi.yaml) file that is served at `/docs/openapi.yaml`. It documents request/response bodies, authentication, required headers, webhook signatures, errors and SSE events.
+Open the [live Swagger UI](https://tomato.aalokkumar.dev/docs/) or `http://localhost:3000/docs/` to browse the full OpenAPI contract. The UI loads the same [`docs/openapi.yaml`](docs/openapi.yaml) file that is served at `/docs/openapi.yaml`. It documents request/response bodies, authentication, required headers, webhook signatures, errors and SSE events.
 
 ## Mock payment webhook
 
@@ -272,8 +278,8 @@ Set these through the platform's secret/environment settings, not in the image o
 
 ### AWS deployment
 
-The selected production shape is one Ubuntu EC2 host running Docker Compose: API, BullMQ worker, private Redis, and Caddy. PostgreSQL stays in Prisma Postgres Cloud. API and worker use the pooled database URL; Prisma migrations use the matching direct URL. Follow [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for setup, DNS, HTTPS, migration, update, and verification commands. PM2 is not needed because Compose restarts both application containers.
+The production deployment uses one Ubuntu EC2 host running Docker Compose: API, BullMQ worker, private Redis, and Caddy. PostgreSQL runs on Prisma Postgres Cloud. API and worker use the pooled database URL; Prisma migrations use the matching direct URL. The public HTTPS endpoint is [tomato.aalokkumar.dev](https://tomato.aalokkumar.dev). Follow [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the deployment configuration and operational commands. PM2 is not used because Compose restarts the API and worker containers.
 
-The deployment guide and configuration are prepared, but no EC2 instance, DNS record, or public API has been provisioned. The evaluation actor hook must be enabled for competition evaluation. Keep the AWS security group and Compose network configuration private for Redis and the Express port.
+The evaluator actor hook must be enabled for competition evaluation. Keep the AWS security group and Compose network configuration private for Redis and the Express port. The documented health endpoint checks PostgreSQL and Redis, not Gemini availability or worker progress. The service must remain online through 31 January 2027 for evaluation; continued availability depends on the EC2 instance, DNS, external PostgreSQL service, and operator account remaining active.
 
 AI-assisted implementation and verification activity is recorded in [`docs/AI_USAGE.md`](docs/AI_USAGE.md).

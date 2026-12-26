@@ -1,6 +1,6 @@
 # AWS EC2 deployment
 
-This guide prepares one Ubuntu EC2 host for the API, BullMQ worker, Redis, and Caddy. PostgreSQL stays in Prisma Postgres Cloud. Nothing here publishes an image or provisions AWS resources.
+Tomato Live is deployed at [https://tomato.aalokkumar.dev](https://tomato.aalokkumar.dev). The running production shape is one Ubuntu EC2 host with Docker Compose for the API, BullMQ worker, private Redis, and Caddy; PostgreSQL stays in Prisma Postgres Cloud. This guide documents that topology and the repeatable setup and maintenance steps. It does not provision AWS resources or publish an image.
 
 ## 1. Create EC2 and DNS
 
