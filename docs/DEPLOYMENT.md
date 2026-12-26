@@ -76,6 +76,8 @@ Prisma Postgres uses the pooled host for app traffic and the direct host for mig
 
 The project builds the application image directly on EC2; there is no Docker Hub or ECR step.
 
+The Dockerfile keeps the runtime user as `node`, assigns copied project files to that user, and explicitly grants read/traverse permissions after dependencies and Prisma Client are generated. The image therefore does not rely on the EC2 checkout's file modes or umask. `docs/openapi.yaml` is part of the image and is served by the API at `/docs/openapi.yaml`.
+
 ```sh
 sudo docker compose --env-file .env.prod -f compose.prod.yaml build api worker
 sudo docker compose --env-file .env.prod -f compose.prod.yaml config -q

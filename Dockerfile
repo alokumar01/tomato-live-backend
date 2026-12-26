@@ -7,7 +7,7 @@ RUN apt-get update \
   && rm -rf /var/lib/apt/lists/* \
   && npm install --global pnpm@12.28.0
 
-COPY . .
+COPY --chown=node:node . .
 
 RUN DATABASE_URL='postgresql://tomato:build-only@localhost:5432/tomato_live?schema=public' \
   DIRECT_URL='postgresql://tomato:build-only@localhost:5432/tomato_live?schema=public' \
@@ -15,7 +15,8 @@ RUN DATABASE_URL='postgresql://tomato:build-only@localhost:5432/tomato_live?sche
   && DATABASE_URL='postgresql://tomato:build-only@localhost:5432/tomato_live?schema=public' \
     DIRECT_URL='postgresql://tomato:build-only@localhost:5432/tomato_live?schema=public' \
     pnpm exec prisma generate \
-  && pnpm prune --prod
+  && pnpm prune --prod \
+  && chmod -R a+rX /app
 
 ENV NODE_ENV=production
 EXPOSE 3000
